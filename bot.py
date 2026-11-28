@@ -29,7 +29,7 @@ class MenuPrincipal(Select):
             discord.SelectOption(label="Robux", description="Querendo adquirir seus Robux? Clique aqui.", emoji="🪙", value="robux"),
             discord.SelectOption(label="Gamepass", description="Querendo adquirir sua Gamepass? Clique aqui.", emoji="🌟", value="gamepass"),
         ]
-        super().__init__(placeholder="Escolha qual opção deseja comprar...", options=options)
+        super().__init__(placeholder="Escolha qual opção deseja comprar...", options=options, custom_id="menu_principal")
 
     async def callback(self, interaction: discord.Interaction):
         escolha = self.values[0]
