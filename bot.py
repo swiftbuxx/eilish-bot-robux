@@ -2,6 +2,19 @@ import os
 import asyncio
 import discord
 from discord.ext import commands
+from flask import Flask
+from threading import Thread
+
+# ===== ISSO DEIXA O RENDER ACORDADO 24H =====
+app = Flask('')
+@app.route('/')
+def home():
+    return "Bot anoky'ai market online!"
+def run():
+    app.run(host='0.0.0.0', port=8080)
+def keep_alive():
+    t = Thread(target=run)
+    t.start()
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -35,51 +48,29 @@ class ModalPluss(discord.ui.Modal, title="Robux via Pluss"):
         except:
             await interaction.response.send_message("Digita só número!", ephemeral=True)
 
-# ===== IGUAL O MODELO, SÓ MUDA COR E NOME =====
-class CalculadoraLayout(discord.ui.LayoutView):
+class CalculadoraView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-        c = discord.ui.Container(accent_color=discord.Color.from_rgb(0, 0, 139)) # AZUL ESCURO - era amarelo
-        c.add_item(discord.ui.TextDisplay("🧮 **Calculadora de Robux**"))
-        c.add_item(discord.ui.TextDisplay("Descubra quanto custa uma quantidade de Robux ou quantos Robux você consegue comprar."))
-        c.add_item(discord.ui.Separator())
-        c.add_item(discord.ui.TextDisplay("🔵 **Robux por Game Pass**"))
-        c.add_item(discord.ui.TextDisplay("Informe a quantidade de Robux desejada e consulte os valores com e sem taxa."))
-        btn1 = discord.ui.Button(label="calcular via pass", style=discord.ButtonStyle.secondary, emoji="🔵", custom_id="btn_pass")
-        btn1.callback = self.btn_pass_callback
-        c.add_item(discord.ui.ActionRow(btn1))
-        c.add_item(discord.ui.Separator())
-        c.add_item(discord.ui.TextDisplay("🔵 **Robux via Pluss**"))
-        c.add_item(discord.ui.TextDisplay("Informe a quantidade de Robux desejada e consulte o valor via Pluss."))
-        btn2 = discord.ui.Button(label="calcular via pluss", style=discord.ButtonStyle.secondary, emoji="🔵", custom_id="btn_pluss")
-        btn2.callback = self.btn_pluss_callback
-        c.add_item(discord.ui.ActionRow(btn2))
-        c.add_item(discord.ui.Separator())
-        c.add_item(discord.ui.TextDisplay("🌟 Equipe anoky'ai market | Selecione uma das opções acima para iniciar a simulação"))
-        self.add_item(c)
-    async def btn_pass_callback(self, interaction: discord.Interaction):
+    @discord.ui.button(label="calcular via pass", style=discord.ButtonStyle.secondary, emoji="🔵")
+    async def btn_pass(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(ModalGamePass())
-    async def btn_pluss_callback(self, interaction: discord.Interaction):
+    @discord.ui.button(label="calcular via pluss", style=discord.ButtonStyle.secondary, emoji="🔵")
+    async def btn_pluss(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(ModalPluss())
 
-class LojaSelect(discord.ui.Select):
-    def __init__(self):
-        options = [discord.SelectOption(label=f"{v} Robux - R$ {TABELA_GAMEPASS[v]:.2f}", value=str(v), emoji="💎") for v in PREÇOS]
-        super().__init__(placeholder="Escolha qual opção deseja comprar...", options=options, min_values=1, max_values=1)
-    async def callback(self, interaction: discord.Interaction):
-        robux = int(self.values[0])
-        await interaction.response.send_message(f"Você escolheu **{robux} Robux** por **R$ {TABELA_GAMEPASS[robux]:.2f}** 💎\nAbra um ticket com `!ticket` pra finalizar! ♡", ephemeral=True)
-class LojaView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(LojaSelect())
+@bot.command()
+async def calculadora(ctx):
+    embed = discord.Embed(title="🧮 Calculadora de Robux", color=0x00008B)
+    embed.description = "Descubra quanto custa uma quantidade de Robux ou quantos Robux você consegue comprar.\n\n🔵 **Robux por Game Pass**\nInforme a quantidade de Robux desejada e consulte os valores com e sem taxa.\n\n🔵 **Robux via Pluss**\nInforme a quantidade de Robux desejada e consulte o valor via Pluss.\n\n🌟 Equipe anoky'ai market | Selecione uma das opções abaixo para iniciar a simulação"
+    await ctx.send(embed=embed, view=CalculadoraView())
+
 @bot.command()
 async def loja(ctx):
     embed = discord.Embed(title="💜 anoky'ai market | Loja de Robux", color=0x00008B)
     embed.description = "**Bem-vindo(a) à anoky'ai market!** 💜\n\n💎 **Tabela de Preços:**\n"
     for v in PREÇOS:
         embed.description += f"• **{v} Robux** - R$ {TABELA_GAMEPASS[v]:.2f}\n"
-    await ctx.send(embed=embed, view=LojaView())
+    await ctx.send(embed=embed)
 
 class FecharView(discord.ui.View):
     def __init__(self):
@@ -92,6 +83,7 @@ class FecharView(discord.ui.View):
             await interaction.channel.delete()
         except:
             pass
+
 @bot.command()
 async def ticket(ctx):
     guild = ctx.guild
@@ -104,6 +96,7 @@ async def ticket(ctx):
     embed.description = f"Olá {ctx.author.mention}! 💜\n\nFala o que você quer comprar!"
     await canal.send(embed=embed, view=FecharView())
     await ctx.send(f"✅ Ticket criado! Vai lá: {canal.mention}", delete_after=10)
+
 @bot.command()
 async def fechar(ctx):
     await ctx.send("🔒 Fechando esse ticket em 3 segundos...")
@@ -116,10 +109,6 @@ async def fechar(ctx):
 @bot.event
 async def on_ready():
     print(f"Bot online: {bot.user}")
-    bot.add_view(CalculadoraLayout())
 
-@bot.command()
-async def calculadora(ctx):
-    await ctx.send(view=CalculadoraLayout())
-
+keep_alive()
 bot.run(os.getenv("DISCORD_TOKEN"))
