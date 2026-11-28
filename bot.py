@@ -1,7 +1,25 @@
 import os
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import discord
 from discord.ext import commands
 from discord.ui import View, Select
+
+# Isso aqui faz o Render achar que é um site e não desligar
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Bot online!")
+    def log_message(self, *args):
+        pass
+
+def keep_alive():
+    port = int(os.getenv("PORT", 10000))
+    server = HTTPServer(("0.0.0.0", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+keep_alive()
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 
@@ -9,19 +27,6 @@ intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
 bot = commands.Bot(command_prefix="!", intents=intents)
-
-PREÇOS = {
-    "100": "R$ 5,50",
-    "200": "R$ 10,00",
-    "300": "R$ 14,50",
-    "400": "R$ 19,00",
-    "500": "R$ 23,50",
-    "600": "R$ 28,00",
-    "700": "R$ 32,50",
-    "800": "R$ 37,00",
-    "900": "R$ 41,50",
-    "1000": "R$ 46,00",
-}
 
 class MenuPrincipal(Select):
     def __init__(self):
@@ -66,6 +71,5 @@ async def loja(ctx):
 @bot.event
 async def on_ready():
     print(f"Online como {bot.user}")
-    bot.add_view(ViewPrincipal())
 
 bot.run(TOKEN)
