@@ -1,6 +1,25 @@
+from flask import Flask
+from threading import Thread
 import discord
 from discord.ext import commands
 import os
+
+# --- MINI-SITE PRA RENDER NÃO DESLIGAR (GRÁTIS) ---
+app = Flask('')
+
+@app.route('/')
+def home():
+    return "Bot online! Saint D'or Market"
+
+def run():
+    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 10000)))
+
+def keep_alive():
+    t = Thread(target=run)
+    t.start()
+
+keep_alive()
+# ----------------------------------------------------
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -181,7 +200,6 @@ class ViewEntrega(discord.ui.View):
             await msg.add_reaction("🥑")
         await interaction.channel.delete()
 
-# ===== PAINEL COMPRE AQUI - 2 BOTÕES =====
 class PainelCompreAqui(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
