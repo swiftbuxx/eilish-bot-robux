@@ -1,269 +1,209 @@
 import discord
 from discord.ext import commands
-import asyncio
 import os
 
-intents = discord.Intents.default()
-intents.message_content = True
-intents.members = True
+PRETO = 0x000000
+TOKEN = os.getenv("DISCORD_TOKEN")
+
+intents = discord.Intents.all()
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-# ===== CONFIG - SEUS IDS =====
-CANAL_REGRAS_ID = 1579181913690607709
-CANAL_COMPRE_AQUI_ID = 1577758207185522698
-CATEGORIA_PAGAMENTO_ID = 1577759156516167690
-CATEGORIA_ENTREGA_ID = 1577759226523160597
-CARGO_STAFF_ID = 1577743073264279675
-CANAL_PRIVADO_ATENDIMENTO_ID = 1577758128626208869
-SEU_ID = 1268687547026903285
+# ===== IDS REAIS - SD MARKET - TODOS QUE VOCÊ MANDOU =====
+ID_REGRAS = 1579181913690607709
+ID_COMPRE = 1577758207185522698
+ID_CALC = 1577757952398331985
+ID_ATENDIMENTO = 1577758128626208869
+ID_ATENDENTE = 1577743073264279675
+ID_CATEGORIA_PAGAMENTO = 1577759156516167690
+ID_CATEGORIA_ENTREGA = 1577759226523160597
+ID_DONO = 1268687547026903285
 
-# CORES - PRETO E BRANCO
-PRETO = 0x000000
-BRANCO = 0xFFFFFF
-
-tickets_abertos = {}
-TABELA_PLUSS = {100: 5.90, 200: 11.90, 300: 16.90, 400: 21.90, 500: 26.90, 600: 30.90, 700: 36.90, 800: 40.90, 900: 45.90, 1000: 52.90}
-
-# ===== 1. CALCULADORA =====
-class ModalGamePass(discord.ui.Modal, title="Robux por Game Pass"):
-    quantidade = discord.ui.TextInput(label="Quantidade de Robux", placeholder="Ex: 1000", required=True)
-    async def on_submit(self, interaction: discord.Interaction):
-        try: qtd = int(self.quantidade.value.replace(".", "").replace(",", ""))
-        except: await interaction.response.send_message("❌ Informe apenas números.", ephemeral=True); return
-        preco_sem = (qtd / 1000) * 34.90
-        preco_com = (qtd / 1000) * 45.00
-        recebe_sem = int(qtd * 0.7)
-        gamepass_com = int(qtd / 0.7 + 0.99)
-        qtd_fmt = f"{qtd:,}".replace(",", ".")
-        embed = discord.Embed(title="🧮 Calculadora de Robux", color=PRETO)
-        embed.add_field(name="🧾 Consulta", value=f"Quantidade informada: **{qtd_fmt} Robux**", inline=False)
-        embed.add_field(name="⛔ Sem taxa", value=f"Pague R${preco_sem:.2f}.\nO Roblox desconta 30% e você recebe **{recebe_sem:,} Robux**.\nPara a gamepass, o valor fica em **{qtd_fmt} Robux**.".replace(",", "."), inline=False)
-        embed.add_field(name="🟥 Com taxa", value=f"Pague R${preco_com:.2f}.\nVocê recebe **{qtd_fmt} Robux**.\nPara receber esse valor, a gamepass deve custar **{gamepass_com:,} Robux**.".replace(",", "."), inline=False)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-class ModalPluss(discord.ui.Modal, title="Robux via Pluss"):
-    quantidade = discord.ui.TextInput(label="Quantidade de Robux", placeholder="Ex: 1000", required=True)
-    async def on_submit(self, interaction: discord.Interaction):
-        try: qtd = int(self.quantidade.value.replace(".", "").replace(",", ""))
-        except: await interaction.response.send_message("❌ Informe apenas números.", ephemeral=True); return
-        preco = TABELA_PLUSS.get(qtd, qtd * 0.0529)
-        qtd_fmt = f"{qtd:,}".replace(",", ".")
-        embed = discord.Embed(title="🧮 Calculadora de Robux", color=PRETO)
-        embed.add_field(name="🧾 Consulta", value=f"Quantidade informada: **{qtd_fmt} Robux**", inline=False)
-        embed.add_field(name="💜 Via Pluss", value=f"Pague R${preco:.2f}.\nVocê recebe **{qtd_fmt} Robux**.", inline=False)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+# ===== VIEWS =====
+class ViewRegras(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+    @discord.ui.button(label="Li e Aceito as Regras", style=discord.ButtonStyle.success, custom_id="btn_aceitar_regras")
+    async def aceitar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        cargo = discord.utils.get(interaction.guild.roles, name="Membro")
+        if cargo:
+            await interaction.user.add_roles(cargo)
+        await interaction.response.send_message("Regras aceitas! Bem-vindo(a) à SD MARKET!", ephemeral=True)
 
 class ViewCalculadora(discord.ui.View):
-    def __init__(self): super().__init__(timeout=None)
-    @discord.ui.button(label="calcular via pass", style=discord.ButtonStyle.secondary, emoji="🔵", custom_id="btn_calcular_pass")
-    async def btn_gp(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(ModalGamePass())
-    @discord.ui.button(label="calcular via pluss", style=discord.ButtonStyle.secondary, emoji="🔵", custom_id="btn_calcular_pluss")
-    async def btn_pl(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(ModalPluss())
-
-@bot.command()
-async def calculadora(ctx):
-    embed = discord.Embed(title="🧮 Calculadora de Robux", description="Descubra quanto custa uma quantidade de Robux ou quantos Robux você consegue comprar.", color=PRETO)
-    embed.add_field(name="🔵 Robux por Game Pass", value="Informe a quantidade de Robux desejada e consulte os valores com e sem taxa.", inline=False)
-    embed.add_field(name="🔵 Robux via Pluss", value="Informe a quantidade de Robux desejada e consulte o valor via Pluss.", inline=False)
-    embed.set_footer(text="🌟 Equipe SD MARKET | Selecione uma das opções acima para iniciar a simulação")
-    msg = await ctx.send(embed=embed, view=ViewCalculadora())
-    await msg.pin()
-
-# ===== 2. REGRAS + TERMOS =====
-class ViewRegras(discord.ui.View):
-    def __init__(self): super().__init__(timeout=None)
-    @discord.ui.button(label="Termos de Compra", style=discord.ButtonStyle.secondary, emoji="📜", custom_id="btn_termos_compra")
-    async def btn_termos(self, interaction: discord.Interaction, button: discord.ui.Button):
-        e1 = discord.Embed(title="📜 TERMOS DE COMPRA | SD MARKET", description="Ao realizar qualquer pedido, você concorda com todas as condições abaixo.", color=PRETO)
-        e1.add_field(name="1º - Confirmação do Pagamento", value="O produto só será entregue após a confirmação do pagamento!", inline=False)
-        e1.add_field(name="2º - Reembolsos", value="Reembolso só se o produto não for entregue! Em até 48 horas.", inline=False)
-        e1.add_field(name="3º - Prazo de Entrega", value="Entrega em até 72 horas após confirmação!", inline=False)
-        e1.add_field(name="4º - Responsabilidade Pós-Entrega", value="Após a entrega, não nos responsabilizamos mais. Garantia não cobre mau uso!", inline=False)
-        e1.add_field(name="5º - Autorização Para Menores", value="Menor comprando = presume que os responsáveis autorizaram!", inline=False)
-        e1.add_field(name="6º - Responsabilidade do Cliente", value="Forneça informações corretas. Erro seu = atraso ou erro na entrega!", inline=False)
-        e1.add_field(name="7º - Abandono de Compra", value="Ticket abandonado +48h = fechado, sem entrega ou reembolso!", inline=False)
-        e1.add_field(name="8º - Aceitação", value="Ao comprar, você concorda automaticamente com todos os termos!", inline=False)
-        e1.add_field(name="9º - Reembolsos Roblox", value="Não nos responsabilizamos por reembolsos feitos pelo próprio Roblox após a entrega.", inline=False)
-        e2 = discord.Embed(title="🏪 RESPONSABILIDADES DA LOJA | SD MARKET", color=BRANCO)
-        e2.add_field(name="📌 Responsabilidades da Loja", value="**1. Entrega:** Até 72h após confirmação do pagamento.\n\n**2. Privacidade:** Seus dados só usados pra entrega.\n\n**3. Suporte:** Canais oficiais pra dúvidas e problemas.\n\n**4. Armazenamento:** Guardamos prints, logs e comprovantes como prova.", inline=False)
-        e3 = discord.Embed(title="👤 RESPONSABILIDADES DO CLIENTE | SD MARKET", color=PRETO)
-        e3.add_field(name="📌 Responsabilidades do Cliente", value="**1. Conferência:** Confira preço e quantidade antes.\n\n**2. Pagamento:** Pagamento tem que ser seu. Menor = presume autorização dos responsáveis.\n\n**3. Informações Corretas:** Nick exato, Gamepass certinha. Erro seu = sem reembolso.", inline=False)
-        e3.add_field(name="📌 Política de Reembolso e Cancelamento", value="**1. Produtos Digitais:** Sem reembolso após entrega.\n\n**2. Cancelamento:** Só antes da entrega começar.\n\n**3. Erros de Compra:** Erro na Gamepass = sem reembolso.\n\n**4. Falha da Loja:** Se a gente não entregar = reembolso integral.\n\n**5. Fraudes e Chargebacks:** Chargeback indevido = ban imediato.", inline=False)
-        e4 = discord.Embed(title="⚖️ ROBLOX / PENDING | SD MARKET", color=BRANCO)
-        e4.add_field(name="📌 Roblox", value="**1.** Após entrega, uso da conta é só seu.\n\n**2.** Sem vínculo com a Roblox Corporation.\n\n**3. Pending Robux:** Gamepass fica em Pending 3 a 7 dias pelo Roblox. Não é atraso da loja.", inline=False)
-        e4.add_field(name="📌 Alterações nos Termos", value="Podemos alterar os termos a qualquer momento.", inline=False)
-        e4.add_field(name="📌 Canal de Atendimento", value="Dúvidas? Abre ticket de entrega.", inline=False)
-        e4.set_footer(text="SD MARKET • Ao comprar você concorda com todos os termos")
-        await interaction.response.send_message(embeds=[e1, e2, e3, e4], ephemeral=True)
-
-# ===== 3. PREÇOS =====
-@bot.command()
-async def precos(ctx):
-    embed = discord.Embed(title="Tabela de Preços - Roblox Plus", color=PRETO)
-    embed.description = "➔ **100 Robux — R$ 5,90**\n➔ **200 Robux — R$ 11,90**\n➔ **300 Robux — R$ 16,90**\n➔ **400 Robux — R$ 21,90**\n➔ **500 Robux — R$ 26,90**\n➔ **600 Robux — R$ 30,90**\n➔ **700 Robux — R$ 36,90**\n➔ **800 Robux — R$ 40,90**\n➔ **900 Robux — R$ 45,90**\n➔ **1.000 Robux — R$ 52,90**"
-    embed.set_footer(text="SD MARKET • Via Pluss")
-    msg = await ctx.send(embed=embed)
-    await msg.pin()
-    embed2 = discord.Embed(title="Tabela de Preços - Game Pass", color=BRANCO)
-    embed2.description = "➔ **100 Robux — R$ 4,60**\n➔ **200 Robux — R$ 9,20**\n➔ **300 Robux — R$ 13,80**\n➔ **400 Robux — R$ 18,40**\n➔ **500 Robux — R$ 23,00**\n➔ **600 Robux — R$ 27,60**\n➔ **700 Robux — R$ 32,20**\n➔ **800 Robux — R$ 36,80**\n➔ **900 Robux — R$ 41,40**\n➔ **1.000 Robux — R$ 46,00**"
-    embed2.set_footer(text="SD MARKET • Via Game Pass - Com taxa")
-    await ctx.send(embed=embed2)
-
-# ===== 4. TICKET =====
-class SelectCompra(discord.ui.Select):
     def __init__(self):
-        options = [
-            discord.SelectOption(label="Robux", description="Querendo adquirir seus Robux? Clique aqui.", emoji="🔴", value="robux"),
-            discord.SelectOption(label="Gamepass", description="Querendo adquirir sua Gamepass? Clique aqui.", emoji="⭐", value="gamepass"),
-        ]
-        super().__init__(placeholder="Escolha qual opção deseja comprar...", options=options, custom_id="select_compra")
-    async def callback(self, interaction: discord.Interaction):
-        await interaction.response.send_modal(ModalTicketEntrega(produto=self.values[0]))
+        super().__init__(timeout=None)
+    @discord.ui.button(label="Calcular Valor", style=discord.ButtonStyle.primary, custom_id="btn_calc")
+    async def calc(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(ModalCalculadora())
+
+class ModalCalculadora(discord.ui.Modal, title="Calculadora SD MARKET"):
+    qtd = discord.ui.TextInput(label="Quantos Robux você quer?", placeholder="Ex: 1000", required=True)
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            q = int(self.qtd.value)
+            preco = q * 0.035
+            await interaction.response.send_message(f"**{q} Robux = R$ {preco:.2f}**\nPara comprar, abra um ticket em #compre-aqui!", ephemeral=True)
+        except:
+            await interaction.response.send_message("Coloque só números!", ephemeral=True)
+
+class ViewAtendimento(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Assumir Atendimento", style=discord.ButtonStyle.success, custom_id="btn_assumir")
+    async def assumir(self, interaction: discord.Interaction, button: discord.ui.Button):
+        embed = interaction.message.embeds[0]
+        # Pega os campos antigos
+        cliente = embed.fields[0].value if len(embed.fields) > 0 else "N/A"
+        ticket = embed.fields[2].value if len(embed.fields) > 2 else "N/A"
+        pedido = embed.fields[3].value if len(embed.fields) > 3 else "N/A"
+        novo = discord.Embed(title="NOVO TICKET - PAGAMENTO", description="Ticket em atendimento.", color=PRETO)
+        novo.add_field(name="Cliente", value=cliente, inline=True)
+        novo.add_field(name="Atendente", value=f"{interaction.user.mention}\n{interaction.user.display_name}", inline=True)
+        novo.add_field(name="Ticket", value=ticket, inline=True)
+        novo.add_field(name="Pedido", value=pedido, inline=False)
+        novo.set_footer(text="SD MARKET - Em atendimento")
+        await interaction.message.edit(embed=novo, view=self)
+        await interaction.response.send_message("Você assumiu o atendimento!", ephemeral=True)
 
 class ViewPainelCompra(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-        self.add_item(SelectCompra())
+    @discord.ui.button(label="Abrir Ticket", style=discord.ButtonStyle.primary, custom_id="btn_abrir_ticket")
+    async def abrir(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(ModalTicket())
 
-class ModalTicketEntrega(discord.ui.Modal, title="📦 Ticket de Compra"):
-    def __init__(self, produto):
-        super().__init__()
-        self.produto = produto
-        self.nick = discord.ui.TextInput(label="Qual é seu Nick?", placeholder="Nick do roblox:", required=True, max_length=30)
-        self.quantidade = discord.ui.TextInput(label="Quantos Robux?", placeholder="Ex: 1000", required=True, max_length=10)
-        self.metodo = discord.ui.TextInput(label="Método de Recebimento", placeholder="Ex: Gamepass ou Pluss", required=True, max_length=20)
-        self.add_item(self.nick)
-        self.add_item(self.quantidade)
-        self.add_item(self.metodo)
+class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
+    produto = discord.ui.TextInput(label="Produto", placeholder="Ex: Robux", required=True)
+    nick = discord.ui.TextInput(label="Seu Nick no Roblox", placeholder="Ex: Ssousa_5", required=True)
+    quantidade = discord.ui.TextInput(label="Quantidade", placeholder="Ex: 199 Robux", required=True)
+    metodo = discord.ui.TextInput(label="Método", placeholder="Ex: Game pass", required=True)
+
     async def on_submit(self, interaction: discord.Interaction):
-        await criar_ticket_entrega(interaction, produto=self.produto, nick=self.nick.value, quantidade=self.quantidade.value, metodo=self.metodo.value)
+        guild = interaction.guild
+        categoria_pag = bot.get_channel(ID_CATEGORIA_PAGAMENTO)
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(read_messages=False),
+            interaction.user: discord.PermissionOverwrite(read_messages=True, send_messages=True),
+            guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True)
+        }
+        canal = await guild.create_text_channel(f"ticket-{interaction.user.name}", category=categoria_pag, overwrites=overwrites)
+        
+        embed_ticket = discord.Embed(title="NOVO PEDIDO | SD MARKET", description=f"Olá {interaction.user.mention}! Obrigado por comprar na SD MARKET.\n\nAguarde um atendente, já já te atendemos!", color=PRETO)
+        embed_ticket.add_field(name="Cliente", value=f"{interaction.user.mention}\nNick: {self.nick.value}", inline=True)
+        embed_ticket.add_field(name="Pedido", value=f"Produto: {self.produto.value}\nNick: {self.nick.value}\nQtd: {self.quantidade.value}\nMétodo: {self.metodo.value}", inline=False)
+        await canal.send(embed=embed_ticket)
 
-class ViewPainelAtendente(discord.ui.View):
-    def __init__(self): super().__init__(timeout=None)
-    @discord.ui.button(label="💰 Confirmar Pagamento", style=discord.ButtonStyle.success, custom_id="btn_confirmar_pagamento")
-    async def confirmar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        staff = interaction.guild.get_role(CARGO_STAFF_ID)
-        if staff not in interaction.user.roles and interaction.user.id != SEU_ID:
-            await interaction.response.send_message("❌ Só atendente pode confirmar pagamento!", ephemeral=True); return
-        canal = interaction.channel
-        categoria_entrega = interaction.guild.get_channel(CATEGORIA_ENTREGA_ID)
-        nome_limpo = canal.name.replace("⏳-aguardando-", "").replace("⏳-", "").replace("📦-pago-", "").replace("✅-entregue-", "")
-        novo_nome = f"📦-pago-{nome_limpo}"
-        try: await canal.edit(name=novo_nome, category=categoria_entrega)
-        except Exception as e: await interaction.response.send_message(f"❌ Erro ao mover: {e}", ephemeral=True); return
-        await canal.send(f"✅ **PAGAMENTO CONFIRMADO!**\n\n{interaction.user.mention} confirmou seu pagamento! Agora vamos fazer sua entrega! 🔥\n\n⏳ Entrega em até 72h!")
-        await interaction.response.send_message(f"✅ Pagamento confirmado! Ticket movido pra ENTREGA e renomeado pra `{novo_nome}`", ephemeral=True)
-    @discord.ui.button(label="✅ Marcar como Entregue", style=discord.ButtonStyle.primary, custom_id="btn_marcar_entregue")
-    async def entregue(self, interaction: discord.Interaction, button: discord.ui.Button):
-        staff = interaction.guild.get_role(CARGO_STAFF_ID)
-        if staff not in interaction.user.roles and interaction.user.id != SEU_ID:
-            await interaction.response.send_message("❌ Só atendente pode marcar como entregue!", ephemeral=True); return
-        canal = interaction.channel
-        nome_limpo = canal.name.replace("⏳-aguardando-", "").replace("⏳-", "").replace("📦-pago-", "").replace("✅-entregue-", "")
-        novo_nome = f"✅-entregue-{nome_limpo}"
-        try: await canal.edit(name=novo_nome)
-        except: pass
-        await canal.send(f"🎉 **ENTREGA CONCLUÍDA!**\n\nSeu Robux foi entregue! Obrigado pela compra na SD MARKET! ❤️\n\nTicket vai fechar em 10 segundos...")
-        await interaction.response.send_message(f"✅ Marcado como entregue! Nome mudado pra `{novo_nome}`", ephemeral=True)
-        await asyncio.sleep(10)
-        for uid, ch_id in list(tickets_abertos.items()):
-            if ch_id == canal.id: del tickets_abertos[uid]
-        try: await canal.delete()
-        except: pass
-    @discord.ui.button(label="🔒 Fechar Ticket", style=discord.ButtonStyle.danger, custom_id="btn_fechar_ticket")
-    async def fechar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message("🔒 Fechando ticket em 5 segundos...", ephemeral=False)
-        await asyncio.sleep(5)
-        for uid, ch_id in list(tickets_abertos.items()):
-            if ch_id == interaction.channel.id: del tickets_abertos[uid]
-        try: await interaction.channel.delete()
-        except: pass
+        # ATENDIMENTO - SEM EMOJI
+        canal_atend = bot.get_channel(ID_ATENDIMENTO)
+        if canal_atend:
+            embed_atend = discord.Embed(title="NOVO TICKET - PAGAMENTO", description="Um novo ticket foi criado e está aguardando atendimento.", color=PRETO)
+            embed_atend.add_field(name="Cliente", value=f"{interaction.user.mention}\nNick: {self.nick.value}", inline=True)
+            embed_atend.add_field(name="Atendente", value="Aguardando...", inline=True)
+            embed_atend.add_field(name="Ticket", value=f"{canal.mention}", inline=True)
+            embed_atend.add_field(name="Pedido", value=f"Produto: {self.produto.value}\nNick: {self.nick.value}\nQtd: {self.quantidade.value}\nMétodo: {self.metodo.value}", inline=False)
+            embed_atend.set_footer(text="SD MARKET - Clique em Assumir Atendimento para atender")
+            await canal_atend.send(embed=embed_atend, view=ViewAtendimento())
 
-class ViewAtenderTicket(discord.ui.View):
-    def __init__(self, canal_ticket_id):
-        super().__init__(timeout=None)
-        self.canal_ticket_id = canal_ticket_id
-    @discord.ui.button(label="✅ Assumir Atendimento", style=discord.ButtonStyle.success, custom_id="btn_assumir_ticket")
-    async def assumir(self, interaction: discord.Interaction, button: discord.ui.Button):
-        canal_ticket = interaction.guild.get_channel(self.canal_ticket_id)
-        if not canal_ticket: await interaction.response.send_message("❌ Ticket já foi fechado!", ephemeral=True); return
-        await canal_ticket.send(f"👋 {interaction.user.mention} assumiu seu atendimento! Manda seu comprovante e nick que ele já te atende! 🔥")
-        await interaction.response.send_message(f"✅ Você assumiu {canal_ticket.mention}!", ephemeral=True)
-        button.disabled = True
-        button.label = f"Atendido por {interaction.user.name}"
-        try: await interaction.message.edit(view=self)
-        except: pass
-    @discord.ui.button(label="👀 Ir para o Ticket", style=discord.ButtonStyle.primary, custom_id="btn_ir_ticket")
-    async def ir_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
-        canal_ticket = interaction.guild.get_channel(self.canal_ticket_id)
-        if canal_ticket: await interaction.response.send_message(f"Clica aqui: {canal_ticket.mention}", ephemeral=True)
-        else: await interaction.response.send_message("❌ Ticket já fechado!", ephemeral=True)
+        await interaction.response.send_message(f"Ticket criado! Vá para {canal.mention}", ephemeral=True)
 
-async def criar_ticket_entrega(interaction, produto, nick, quantidade, metodo):
-    user = interaction.user
-    if user.id in tickets_abertos:
-        canal_ex = interaction.guild.get_channel(tickets_abertos[user.id])
-        if canal_ex: await interaction.response.send_message(f"❌ Você já tem um ticket aberto: {canal_ex.mention}", ephemeral=True); return
-        else: del tickets_abertos[user.id]
-    guild = interaction.guild
-    staff = guild.get_role(CARGO_STAFF_ID)
-    categoria_pagamento = guild.get_channel(CATEGORIA_PAGAMENTO_ID)
-    overwrites = {guild.default_role: discord.PermissionOverwrite(read_messages=False), user: discord.PermissionOverwrite(read_messages=True, send_messages=True), guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True)}
-    if staff: overwrites[staff] = discord.PermissionOverwrite(read_messages=True, send_messages=True)
-    nome_limpo = nick.lower().replace(" ", "-")[:20]
-    nome = f"⏳-aguardando-{nome_limpo}"[:30]
-    canal = await guild.create_text_channel(name=nome, category=categoria_pagamento, overwrites=overwrites)
-    tickets_abertos[user.id] = canal.id
-    embed = discord.Embed(title="📦 TICKET DE COMPRA | SD MARKET", color=BRANCO)
-    embed.add_field(name="1. Qual é seu Nick?", value=f"**{nick}**", inline=False)
-    embed.add_field(name="2. Quantos Robux?", value=f"**{quantidade}**", inline=False)
-    embed.add_field(name="3. Método de Recebimento", value=f"**{metodo}**", inline=False)
-    embed.add_field(name="📦 Produto", value=f"**{produto.capitalize()}**", inline=False)
-    embed.add_field(name="📌 Agora manda:", value="1️⃣ **Comprovante de pagamento**\n2️⃣ **Print da sua Gamepass**", inline=False)
-    embed.set_footer(text="SD MARKET • Aguardando pagamento")
-    await canal.send(content=f"{user.mention} {staff.mention if staff else ''}", embed=embed, view=ViewPainelAtendente())
-    await interaction.response.send_message(f"✅ Ticket criado: {canal.mention}", ephemeral=True)
-    canal_privado = guild.get_channel(CANAL_PRIVADO_ATENDIMENTO_ID)
-    if canal_privado:
-        embed_log = discord.Embed(title="🔔 NOVO TICKET ⏳ PAGAMENTO!", color=PRETO)
-        embed_log.add_field(name="👤 Cliente", value=f"{user.mention}\n`{nick}`", inline=True)
-        embed_log.add_field(name="🎟️ Ticket", value=f"{canal.mention}", inline=True)
-        embed_log.add_field(name="🎮 Pedido", value=f"**Produto:** {produto}\n**Nick:** {nick}\n**Qtd:** {quantidade} Robux\n**Método:** {metodo}", inline=False)
-        await canal_privado.send(content=f"<@{SEU_ID}> {staff.mention if staff else ''} 🔔 **Ticket novo!**", embed=embed_log, view=ViewAtenderTicket(canal.id))
-
+# ===== SETUP - MANDA TUDO SOZINHO =====
 @bot.command()
-async def tickets(ctx):
-    embed = discord.Embed(title="╭━► TICKET DE COMPRA", color=PRETO)
-    embed.description = "📌 **Os robux serão entregues o mais rápido possível, após a sua compra!**\n\n• **Como Comprar:**\n➔ Selecione o produto que deseja.\n➔ Aguarde um atendente entrar em contato com você no chat do ticket criado.\n\n• Veja #preços para ver a tabela completa.\n\n• Use #calculadora para calcular valores de Robux.\n\n• Em caso de dúvidas ou bugs, entre em contato com #suporte\n\n🛒 **Para estar criando um ticket, basta selecionar a opção de acordo com o que deseja comprar.**"
-    msg = await ctx.send(embed=embed, view=ViewPainelCompra())
-    await msg.pin()
+async def setup(ctx):
+    if not ctx.author.guild_permissions.administrator:
+        await ctx.send("Você não tem permissão!", delete_after=5)
+        return
+    await ctx.send("Enviando painéis... Aguarde!")
+
+    # 1. REGRAS
+    canal_regras = bot.get_channel(ID_REGRAS)
+    if canal_regras:
+        async for m in canal_regras.history(limit=30):
+            try: await m.delete()
+            except: pass
+        e1 = discord.Embed(title="👑 REGRAS OFICIAIS | SD MARKET", description="Seja bem-vindo(a) à **SD MARKET**.\n\nPara garantir um ambiente seguro, organizado e respeitoso para todos os membros, estabelecemos as seguintes regras. A permanência no servidor implica ciência e compromisso com o cumprimento de todas as disposições abaixo.", color=PRETO)
+        e1.add_field(name="1. Respeito e Conteúdo Sensível", value="É expressamente proibido publicar, compartilhar ou promover qualquer conteúdo discriminatório, incluindo racismo, homofobia, xenofobia, discurso de ódio, preconceito ou qualquer forma de desrespeito a outros membros.", inline=False)
+        e1.add_field(name="2. Privacidade e Proteção de Dados (Doxxing)", value="É terminantemente proibido divulgar informações pessoais de terceiros sem autorização, incluindo endereços, documentos, números de telefone, dados privados ou qualquer informação que possa comprometer a segurança de alguém.\n\nO descumprimento desta regra poderá resultar em banimento imediato e permanente.", inline=False)
+        e1.add_field(name="3. Conteúdo Impróprio (NSFW)", value="Não é permitido compartilhar conteúdo sexual, explícito, pornográfico ou impróprio em nenhum canal do servidor, tampouco utilizar imagens, nomes ou descrições inadequadas no perfil.", inline=False)
+        e1.add_field(name="4. Utilização dos Canais", value="Cada canal deverá ser utilizado exclusivamente para sua finalidade. São proibidos spam, flood, mensagens repetitivas e qualquer comportamento que prejudique a organização do servidor.\n\nEm caso de dúvidas, utilize o canal **#dúvidas**.", inline=False)
+        e1.add_field(name="5. Divulgação e Publicidade", value="É proibida a divulgação de lojas, servidores, comunidades, produtos ou serviços externos sem autorização prévia da administração.", inline=False)
+        e1.add_field(name="6. Compras e Negociações", value="Toda compra realizada por meio da SD MARKET está sujeita aos Termos de Compra e às demais políticas da loja. Antes de efetuar qualquer pagamento, o cliente deverá ler e compreender todas as condições estabelecidas.", inline=False)
+        e1.add_field(name="7. Termos de Serviço do Discord", value="Todos os membros deverão respeitar integralmente os Termos de Serviço e as Diretrizes da Comunidade do Discord.\n\nA idade mínima para utilização da plataforma é de 13 anos no Brasil, observadas as exigências aplicáveis.", inline=False)
+        e1.add_field(name="8. Medidas Administrativas", value="O descumprimento das regras poderá resultar em advertência, restrição de acesso, expulsão ou banimento, conforme a gravidade da infração e a avaliação da administração.", inline=False)
+
+        e2 = discord.Embed(title="📜 TERMOS DE COMPRA | SD MARKET", description="Ao realizar qualquer pedido, o cliente declara estar ciente e de acordo com as condições abaixo.", color=PRETO)
+        e2.add_field(name="1. Confirmação do Pagamento", value="A entrega do produto somente será iniciada após a confirmação e a identificação do pagamento pela loja.", inline=False)
+        e2.add_field(name="2. Política de Reembolso", value="O reembolso será aplicável em caso de não entrega do produto por responsabilidade da loja, respeitadas as condições legais aplicáveis. Quando devido, o procedimento será realizado em até 48 horas.", inline=False)
+        e2.add_field(name="3. Prazo de Entrega", value="O prazo estimado para entrega é de até 72 horas após a confirmação do pagamento, podendo ocorrer antes, conforme a disponibilidade e a demanda da loja.", inline=False)
+        e2.add_field(name="4. Responsabilidade Após a Entrega", value="Após a confirmação da entrega, o cliente passa a ser responsável pela utilização e conservação do produto, sem prejuízo dos direitos legais aplicáveis.\n\nA garantia não cobre problemas decorrentes de mau uso, utilização inadequada ou alterações realizadas pelo próprio cliente.", inline=False)
+        e2.add_field(name="5. Compras Realizadas por Menores de Idade", value="Ao realizar uma compra, o cliente menor de idade declara possuir autorização de seus responsáveis legais para efetuar a transação.", inline=False)
+        e2.add_field(name="6. Responsabilidade pelas Informações Fornecidas", value="O cliente deverá fornecer informações completas, corretas e atualizadas, incluindo nome de usuário, identificação da conta e dados necessários para a entrega.\n\nInformações incorretas ou incompletas poderão ocasionar atrasos ou impossibilitar a entrega, sem afastar os direitos do consumidor.", inline=False)
+        e2.add_field(name="7. Abandono de Atendimento", value="Tickets sem qualquer manifestação do cliente por mais de 48 horas poderão ser encerrados pela equipe.\n\nO encerramento do atendimento não elimina eventuais obrigações legais da loja nem representa perda automática de direitos a reembolso.", inline=False)
+        e2.add_field(name="8. Aceitação dos Termos", value="A realização de um pedido representa a ciência e a concordância do cliente com as condições aqui estabelecidas, respeitada a legislação aplicável.", inline=False)
+        e2.add_field(name="9. Reembolsos e Pendências da Roblox", value="Após a entrega, eventuais alterações, retenções ou reembolsos realizados diretamente pela plataforma Roblox serão analisados conforme sua origem e responsabilidade.\n\nA SD MARKET não possui controle sobre os procedimentos internos da plataforma.", inline=False)
+
+        e3 = discord.Embed(title="🏪 RESPONSABILIDADES DA LOJA | SD MARKET", description="A SD MARKET compromete-se a manter um atendimento organizado, transparente e responsável.", color=PRETO)
+        e3.add_field(name="1. Entrega", value="Realizar a entrega dos produtos em até 72 horas após a confirmação do pagamento, conforme as condições estabelecidas.", inline=False)
+        e3.add_field(name="2. Privacidade", value="Utilizar os dados fornecidos pelos clientes exclusivamente para finalidades relacionadas ao atendimento, processamento e entrega dos pedidos, observada a legislação de proteção de dados.", inline=False)
+        e3.add_field(name="3. Suporte", value="Disponibilizar canais oficiais de atendimento para esclarecimento de dúvidas, acompanhamento de pedidos e resolução de problemas.", inline=False)
+        e3.add_field(name="4. Registro e Armazenamento", value="Manter registros de atendimentos, comprovantes e informações relevantes dos pedidos para fins de organização, segurança e comprovação das transações, respeitando os prazos e limites legais de armazenamento.", inline=False)
+
+        e4 = discord.Embed(title="👤 RESPONSABILIDADES DO CLIENTE | SD MARKET", description="Para garantir uma negociação segura e eficiente, o cliente deverá cumprir as seguintes condições:", color=PRETO)
+        e4.add_field(name="1. Conferência do Pedido", value="Verificar atentamente o produto, a quantidade e o valor antes de confirmar a compra.", inline=False)
+        e4.add_field(name="2. Pagamento", value="Realizar o pagamento por meios próprios e autorizados. Clientes menores de idade deverão possuir autorização de seus responsáveis legais.", inline=False)
+        e4.add_field(name="3. Informações Corretas", value="Fornecer corretamente o nome de usuário, os dados da conta e as informações necessárias para a entrega.\n\nErros nas informações fornecidas poderão ocasionar atrasos ou falhas na entrega.", inline=False)
+
+        e5 = discord.Embed(title="📌 POLÍTICA DE REEMBOLSO E CANCELAMENTO", description=" ", color=PRETO)
+        e5.add_field(name="1. Produtos Digitais", value="Após a entrega e a disponibilização do produto, não serão realizados reembolsos por simples arrependimento, ressalvadas as hipóteses previstas na legislação aplicável.", inline=False)
+        e5.add_field(name="2. Cancelamento", value="O cancelamento poderá ser solicitado antes do início do processo de entrega, sujeito à análise do pedido e às condições legais aplicáveis.", inline=False)
+        e5.add_field(name="3. Erros nas Informações de Compra", value="O cliente deverá conferir cuidadosamente as informações fornecidas, incluindo a Gamepass e os dados necessários para a entrega.\n\nProblemas decorrentes de informações incorretas serão analisados individualmente, sem prejuízo dos direitos legais do consumidor.", inline=False)
+        e5.add_field(name="4. Falha na Prestação do Serviço", value="Caso a loja não realize a entrega por responsabilidade própria, o cliente terá direito às soluções previstas na legislação aplicável, incluindo o reembolso integral quando cabível.", inline=False)
+        e5.add_field(name="5. Fraudes e Chargebacks", value="Tentativas comprovadas de fraude, contestação indevida de pagamentos ou utilização de mecanismos de pagamento de má-fé poderão resultar em bloqueio de atendimento e banimento do servidor, sem prejuízo das medidas cabíveis.", inline=False)
+
+        e6 = discord.Embed(title="⚖️ ROBLOX E ROBUX PENDENTES | SD MARKET", description=" ", color=PRETO)
+        e6.add_field(name="1. Responsabilidade pela Conta", value="Após a entrega, o cliente será responsável pela segurança e utilização de sua própria conta, respeitadas as obrigações da loja e os direitos legais aplicáveis.", inline=False)
+        e6.add_field(name="2. Independência da Plataforma", value="A SD MARKET é uma loja independente e não possui vínculo oficial, parceria ou representação da Roblox Corporation.", inline=False)
+        e6.add_field(name="3. Robux Pendentes (Pending Robux)", value="Após a compra por meio de Gamepass, os Robux poderão permanecer pendentes na plataforma Roblox.\n\nO prazo informado pela plataforma pode variar, sendo estimado geralmente entre 3 e 7 dias. Esse período corresponde ao processamento da própria Roblox e não representa, por si só, atraso na entrega por parte da loja.", inline=False)
+
+        e7 = discord.Embed(title="📌 ALTERAÇÕES NOS TERMOS", description="A SD MARKET reserva-se o direito de atualizar ou modificar estes termos sempre que necessário, visando aprimorar a segurança, a organização e a qualidade dos serviços.\n\nAs alterações serão comunicadas pelos canais oficiais quando aplicável.", color=PRETO)
+        e7.add_field(name="🎫 CANAL DE ATENDIMENTO", value="Em caso de dúvidas, problemas com pedidos, pagamentos ou entregas, entre em contato com nossa equipe por meio do canal oficial de **tickets de atendimento**.\n\nNossa equipe estará disponível para prestar o suporte necessário.", inline=False)
+        e7.set_footer(text="SD MARKET © 2026 • Transparência, segurança e compromisso em cada negociação.")
+
+        await canal_regras.send(embed=e1)
+        await canal_regras.send(embed=e2)
+        await canal_regras.send(embed=e3)
+        await canal_regras.send(embed=e4)
+        await canal_regras.send(embed=e5)
+        await canal_regras.send(embed=e6)
+        await canal_regras.send(embed=e7, view=ViewRegras())
+
+    # 2. TICKET - COMPRE-AQUI
+    canal_compre = bot.get_channel(ID_COMPRE)
+    if canal_compre:
+        async for m in canal_compre.history(limit=20):
+            try: await m.delete()
+            except: pass
+        embed_ticket = discord.Embed(title="✦ COMPRAR | SD MARKET", description="✦ Olá! Bem-vindo(a) à SD MARKET!\nÉ um prazer ter você por aqui!\n\n➤ Agradecemos pela preferência e pela confiança em nossa loja. ♡\n➤ Deseja comprar Robux? É simples! Clique no botão abaixo e abra um ticket para realizar seu pedido.\n➤ Nossa equipe estará disponível para atender você e esclarecer suas dúvidas.\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
+        await canal_compre.send(embed=embed_ticket, view=ViewPainelCompra())
+
+    # 3. CALCULADORA
+    canal_calc = bot.get_channel(ID_CALC)
+    if canal_calc:
+        async for m in canal_calc.history(limit=20):
+            try: await m.delete()
+            except: pass
+        embed_calc = discord.Embed(title="🧮 CALCULADORA | SD MARKET", description="Quer saber quanto vai pagar? Calcula aqui! ✨\n\n**Como usar:**\n**1.** Clica em **Calcular Valor** abaixo\n**2.** Coloca quantos Robux você quer\n**3.** O bot já te fala o preço na hora!\n\n💰 Tabela completa em #preços\n🛒 Pra comprar, vai em #compre-aqui", color=PRETO)
+        embed_calc.set_footer(text="SD MARKET • Calcule antes de comprar")
+        await canal_calc.send(embed=embed_calc, view=ViewCalculadora())
+
+    await ctx.send("Pronto! Regras, Ticket e Calculadora enviados sozinhos! ✅")
 
 @bot.event
 async def on_ready():
-    bot.add_view(ViewCalculadora())
+    print(f"Bot online: {bot.user}")
     bot.add_view(ViewRegras())
     bot.add_view(ViewPainelCompra())
-    bot.add_view(ViewPainelAtendente())
-    await bot.change_presence(activity=discord.Game(name="SD MARKET"))
-    print(f"Bot online: {bot.user}")
-    canal_regras = bot.get_channel(CANAL_REGRAS_ID)
-    if canal_regras:
-        embed = discord.Embed(title="👑 REGRAS | SD MARKET", color=PRETO)
-        embed.add_field(name="1º - Conteúdo Sensível", value="Proibido discurso de ódio, racismo, homofobia, etc.", inline=False)
-        embed.add_field(name="2º - Doxxing", value="Doxxing = remoção imediata.", inline=False)
-        embed.add_field(name="3º - NSFW", value="Proibido NSFW no servidor e no perfil.", inline=False)
-        embed.add_field(name="4º - Uso dos Canais", value="Sem spam, flood. Dúvida? Use #dúvidas.", inline=False)
-        embed.add_field(name="5º - Divulgação", value="Proibido divulgar sua loja / servidor.", inline=False)
-        embed.add_field(name="6º - Compras", value="Ao comprar, você concorda com os termos.", inline=False)
-        embed.add_field(name="7º - Discord ToS", value="Respeite o ToS do Discord. Mínimo 13 anos no Brasil.", inline=False)
-        await canal_regras.send(embed=embed, view=ViewRegras())
-    canal_compre = bot.get_channel(CANAL_COMPRE_AQUI_ID)
-    if canal_compre:
-        embed2 = discord.Embed(title="╭━► TICKET DE COMPRA", color=PRETO)
-        embed2.description = "📌 **Os robux serão entregues o mais rápido possível, após a sua compra!**\n\n• **Como Comprar:**\n➔ Selecione o produto que deseja.\n➔ Aguarde um atendente entrar em contato com você no chat do ticket criado.\n\n• Veja #preços para ver a tabela completa.\n\n• Use #calculadora para calcular valores de Robux.\n\n🛒 **Para estar criando um ticket, basta selecionar a opção de acordo com o que deseja comprar.**"
-        await canal_compre.send(embed=embed2, view=ViewPainelCompra())
+    bot.add_view(ViewCalculadora())
+    bot.add_view(ViewAtendimento())
 
-TOKEN = os.getenv("TOKEN")
 bot.run(TOKEN)
