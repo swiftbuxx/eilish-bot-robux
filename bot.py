@@ -7,8 +7,7 @@ from flask import Flask
 from threading import Thread
 
 PRETO = 0x000000
-AZUL = 0x0000FF
-VERMELHO = 0xFF0000
+BRANCO = 0xFFFFFF
 TOKEN = os.getenv("DISCORD_TOKEN")
 
 app = Flask('')
@@ -31,22 +30,50 @@ ID_ATENDENTE = 1577743073264279675
 ID_CATEGORIA_PAGAMENTO = 1577759156516167690
 ID_CATEGORIA_ENTREGA = 1577759226523160597
 ID_AVALIACAO = 1577757991648624700
+ID_ENTRADA = 1579246259229696000
 ID_DONO = 1268687547026903285
 
-# ===== CALCULADORA - PAINEL IGUAL DO PRINT =====
-class ViewCalcPassSozinho(discord.ui.View):
+# ===== PREÇOS NOVOS =====
+# GAME PASS: 100 = 4,60 / 1000 = 46,00 -> 0,046 por Robux
+PRECO_PASS_COM_TAXA = 0.046
+PRECO_PASS_SEM_TAXA = 0.0349
+# PLUSS: tabela exata da foto
+TABELA_PLUSS = {100: 5.90, 200: 11.90, 300: 16.90, 400: 21.90, 500: 26.90, 600: 30.90, 700: 36.90, 800: 40.90, 900: 45.90, 1000: 52.90}
+def preco_pluss(q):
+    if q in TABELA_PLUSS:
+        return TABELA_PLUSS[q]
+    # Se não for 100,200...1000, calcula proporcional pela tabela
+    # Ex: 150 = 100 (5,90) + 50 proporcional (2,65) = 8,55
+    base = (q // 100) * 100
+    resto = q % 100
+    if base in TABELA_PLUSS:
+        preco_base = TABELA_PLUSS[base]
+    elif base == 0:
+        preco_base = 0
+    else:
+        preco_base = (base / 1000) * 52.90
+    return preco_base + (resto * 0.0529)
+def robux_por_reais_pluss(reais):
+    # Acha quantos Robux dá pra comprar com X reais na tabela Pluss
+    for q in sorted(TABELA_PLUSS.keys(), reverse=True):
+        if reais >= TABELA_PLUSS[q]:
+            sobra = reais - TABELA_PLUSS[q]
+            return q + int(sobra / 0.0529)
+    return int(reais / 0.059)
+
+# ===== CALCULADORA - PRETO E BRANCO - 1 MENSAGEM SÓ =====
+class ViewCalculadora(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-    @discord.ui.button(label="🔵 calcular via pass", style=discord.ButtonStyle.secondary, custom_id="btn_calc_pass")
+    @discord.ui.button(label="calcular via pass", style=discord.ButtonStyle.secondary, custom_id="btn_calc_pass", emoji="🎮")
     async def calc_pass(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(ModalCalcPass())
-
-class ViewCalcPlussSozinho(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-    @discord.ui.button(label="🔵 calcular via pluss", style=discord.ButtonStyle.secondary, custom_id="btn_calc_pluss")
+    @discord.ui.button(label="calcular via pluss", style=discord.ButtonStyle.secondary, custom_id="btn_calc_pluss", emoji="💜")
     async def calc_pluss(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(ModalCalcPluss())
+    @discord.ui.button(label="Reais para Robux", style=discord.ButtonStyle.secondary, custom_id="btn_calc_reais", emoji="💰")
+    async def calc_reais(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(ModalCalcReais())
 
 class ModalCalcPass(discord.ui.Modal, title="Calcular via Game Pass"):
     qtd = discord.ui.TextInput(label="Quantos Robux você quer?", placeholder="Ex: 1000", required=True)
@@ -56,13 +83,13 @@ class ModalCalcPass(discord.ui.Modal, title="Calcular via Game Pass"):
         except:
             await interaction.response.send_message("Coloque só números!", ephemeral=True)
             return
-        preco_sem_taxa = q * 0.0349
+        preco_sem_taxa = q * PRECO_PASS_SEM_TAXA
         recebe_sem_taxa = int(q * 0.7)
-        preco_com_taxa = q * 0.045
+        preco_com_taxa = q * PRECO_PASS_COM_TAXA
         gamepass_com_taxa = math.ceil(q / 0.7)
         def fmt(n):
             return f"{n:,}".replace(",", ".")
-        embed = discord.Embed(title="🧮 Calculadora de Robux", color=VERMELHO)
+        embed = discord.Embed(title="🧮 Calculadora de Robux", color=PRETO)
         embed.add_field(name="📕 Consulta", value=f"Quantidade informada: **{fmt(q)} Robux**", inline=False)
         embed.add_field(name="🚫 Sem taxa", value=f"Pague **R${preco_sem_taxa:.2f}**.\n\nO Roblox desconta 30% e você recebe **{fmt(recebe_sem_taxa)} Robux**.\nPara a gamepass, o valor fica em **{fmt(q)} Robux**.", inline=False)
         embed.add_field(name="🟥 Com taxa", value=f"Pague **R${preco_com_taxa:.2f}**.\n\nVocê recebe **{fmt(q)} Robux**.\n\nPara receber esse valor, a gamepass deve custar **{fmt(gamepass_com_taxa)} Robux**.", inline=False)
@@ -77,20 +104,41 @@ class ModalCalcPluss(discord.ui.Modal, title="Calcular via Pluss"):
         except:
             await interaction.response.send_message("Coloque só números!", ephemeral=True)
             return
-        preco_pluss = q * 0.030
+        preco_pluss = preco_pluss(q)
         def fmt(n):
             return f"{n:,}".replace(",", ".")
-        embed = discord.Embed(title="🧮 Calculadora de Robux", color=VERMELHO)
+        embed = discord.Embed(title="🧮 Calculadora de Robux", color=PRETO)
         embed.add_field(name="📕 Consulta", value=f"Quantidade informada: **{fmt(q)} Robux**", inline=False)
         embed.add_field(name="💜 Via Pluss", value=f"Pague **R${preco_pluss:.2f}**.\n\nVocê recebe **{fmt(q)} Robux**.\n\nSem desconto do Roblox, valor direto via Pluss.", inline=False)
         embed.set_footer(text="SD MARKET • Só você pode ver esta mensagem")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-# ===== REGRAS + LIBERA CANAIS =====
+class ModalCalcReais(discord.ui.Modal, title="Reais para Robux"):
+    valor = discord.ui.TextInput(label="Quanto em reais você tem?", placeholder="Ex: 50", required=True)
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            reais = float(self.valor.value.replace(",", "."))
+        except:
+            await interaction.response.send_message("Coloque só números!", ephemeral=True)
+            return
+        robux_com_taxa = int(reais / PRECO_PASS_COM_TAXA)
+        robux_sem_taxa = int((reais / PRECO_PASS_SEM_TAXA) * 0.7)
+        robux_pluss = robux_por_reais_pluss(reais)
+        def fmt(n):
+            return f"{n:,}".replace(",", ".")
+        embed = discord.Embed(title="🧮 Calculadora de Robux", color=PRETO)
+        embed.add_field(name="📕 Consulta", value=f"Valor informado: **R$ {reais:.2f}**", inline=False)
+        embed.add_field(name="✅ Com taxa", value=f"Você recebe **{fmt(robux_com_taxa)} Robux**", inline=False)
+        embed.add_field(name="🚫 Sem taxa", value=f"Você recebe **{fmt(robux_sem_taxa)} Robux**", inline=False)
+        embed.add_field(name="💜 Via Pluss", value=f"Você recebe **{fmt(robux_pluss)} Robux**", inline=False)
+        embed.set_footer(text="SD MARKET • Só você pode ver esta mensagem")
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+# ===== REGRAS =====
 class ViewRegras(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-    @discord.ui.button(label="Li e Aceito as Regras", style=discord.ButtonStyle.success, custom_id="btn_aceitar_regras")
+    @discord.ui.button(label="Li e Aceito as Regras", style=discord.ButtonStyle.secondary, custom_id="btn_aceitar_regras")
     async def aceitar(self, interaction: discord.Interaction, button: discord.ui.Button):
         cargo = discord.utils.get(interaction.guild.roles, name="Membro")
         if not cargo:
@@ -101,22 +149,23 @@ class ViewRegras(discord.ui.View):
         await interaction.user.add_roles(cargo)
         await interaction.response.send_message("✅ Regras aceitas! Bem-vindo(a) à SD MARKET! Todos os canais foram liberados pra você!", ephemeral=True)
 
-# ===== AVALIAÇÃO - REAGE AUTOMATICO =====
+# ===== AVALIAÇÃO =====
 @bot.event
 async def on_message(message):
     if message.author.bot:
         return
-    # Se for no canal de avaliação, reage na hora
     if message.channel.id == ID_AVALIACAO:
         try:
             await message.add_reaction("⭐")
-            await message.add_reaction("❤️")
-            await message.add_reaction("🔥")
+            await message.add_reaction("🌟")
+            await message.add_reaction("✨")
+            await message.add_reaction("💫")
+            await message.add_reaction("🤍")
         except:
             pass
     await bot.process_commands(message)
 
-# ===== QUEM ENTRAR NÃO VÊ NADA ATÉ ACEITAR =====
+# ===== ENTRADA =====
 @bot.event
 async def on_member_join(member):
     cargo = discord.utils.get(member.guild.roles, name="Membro")
@@ -124,13 +173,41 @@ async def on_member_join(member):
         try: await member.remove_roles(cargo)
         except: pass
     try:
-        canal_regras = bot.get_channel(ID_REGRAS)
-        if canal_regras:
-            await canal_regras.send(f"{member.mention} Bem-vindo(a) à **SD MARKET**! 👋\n\n📜 Leia as regras e clique em **Li e Aceito as Regras** pra liberar todos os canais!")
+        canal_entrada = bot.get_channel(ID_ENTRADA)
+        if canal_entrada:
+            embed = discord.Embed(title="👋 Bem-vindo(a) à SD MARKET!", description=f"{member.mention} entrou no servidor!\n\n📜 Leia as regras em <#{ID_REGRAS}> e clique em **Li e Aceito as Regras** pra liberar todos os canais!", color=PRETO)
+            embed.set_thumbnail(url=member.display_avatar.url)
+            await canal_entrada.send(embed=embed)
     except:
         pass
 
-# ===== COMANDOS INVISÍVEIS NO TICKET =====
+# ===== BOTÕES DENTRO DO TICKET =====
+class ViewTicketControles(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+    @discord.ui.button(label="Confirmar Pagamento", style=discord.ButtonStyle.secondary, custom_id="btn_ticket_pago", emoji="✅")
+    async def btn_pago(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if discord.utils.get(interaction.user.roles, id=ID_ATENDENTE) is None and not interaction.user.guild_permissions.administrator:
+            await interaction.response.send_message("Só a equipe pode confirmar!", ephemeral=True)
+            return
+        categoria_entrega = bot.get_channel(ID_CATEGORIA_ENTREGA)
+        if categoria_entrega:
+            await interaction.channel.edit(category=categoria_entrega)
+        embed = discord.Embed(title="✅ PAGAMENTO CONFIRMADO!", description=f"{interaction.user.mention} confirmou o pagamento!\n\nTicket movido para **Entrega**.", color=PRETO)
+        await interaction.response.send_message(embed=embed)
+    @discord.ui.button(label="Fechar Ticket", style=discord.ButtonStyle.secondary, custom_id="btn_ticket_fechar", emoji="🔒")
+    async def btn_fechar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if discord.utils.get(interaction.user.roles, id=ID_ATENDENTE) is None and not interaction.user.guild_permissions.administrator:
+            await interaction.response.send_message("Só a equipe pode fechar!", ephemeral=True)
+            return
+        await interaction.response.send_message("Ticket será fechado em 5 segundos...")
+        await asyncio.sleep(5)
+        try:
+            await interaction.channel.delete()
+        except:
+            pass
+
+# ===== COMANDOS TICKET =====
 def is_equipe(ctx):
     return discord.utils.get(ctx.author.roles, id=ID_ATENDENTE) is not None or ctx.author.guild_permissions.administrator or ctx.author.guild_permissions.manage_channels
 
@@ -145,7 +222,7 @@ async def cmd_pago(ctx):
     categoria_entrega = bot.get_channel(ID_CATEGORIA_ENTREGA)
     if categoria_entrega:
         await ctx.channel.edit(category=categoria_entrega)
-    embed = discord.Embed(title="✅ PAGAMENTO CONFIRMADO!", description=f"{ctx.author.mention} confirmou o pagamento!\n\nTicket movido para **Entrega**.", color=0x00FF00)
+    embed = discord.Embed(title="✅ PAGAMENTO CONFIRMADO!", description=f"{ctx.author.mention} confirmou o pagamento!\n\nTicket movido para **Entrega**.", color=PRETO)
     await ctx.send(embed=embed)
 
 @bot.command(name="pagamento")
@@ -169,39 +246,48 @@ async def cmd_fechar(ctx):
 async def cmd_close(ctx):
     await cmd_fechar(ctx)
 
-# ===== COMANDO PRA TRAVAR TUDO - RODE 1 VEZ =====
 @bot.command(name="trancar")
 async def cmd_trancar(ctx):
     if not ctx.author.guild_permissions.administrator:
         await ctx.send("Só ADM!", delete_after=5)
         return
-    await ctx.send("Trancando canais... Aguarde!")
+    await ctx.send("Trancando TUDO... Aguarde!")
     guild = ctx.guild
     cargo_membro = discord.utils.get(guild.roles, name="Membro")
     if not cargo_membro:
         cargo_membro = await guild.create_role(name="Membro")
-    # Todos os canais: @everyone NÃO vê, Membro VÊ
-    for canal in guild.channels:
-        if canal.id == ID_REGRAS:
-            # Regras todo mundo vê
-            await canal.set_permissions(guild.default_role, read_messages=True, send_messages=False)
-            await canal.set_permissions(cargo_membro, read_messages=True, send_messages=False)
-            continue
-        # Categorias de ticket não tranca
-        if canal.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA]:
+    for categoria in guild.categories:
+        if categoria.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA]:
             continue
         try:
+            await categoria.set_permissions(guild.default_role, read_messages=False)
+            await categoria.set_permissions(cargo_membro, read_messages=True)
+        except:
+            pass
+    for canal in guild.channels:
+        if canal.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA]:
+            continue
+        if canal.id in [ID_REGRAS, ID_ENTRADA]:
+            try:
+                await canal.set_permissions(guild.default_role, read_messages=True, send_messages=False)
+                await canal.set_permissions(cargo_membro, read_messages=True, send_messages=False)
+            except:
+                pass
+            continue
+        try:
+            if isinstance(canal, discord.TextChannel):
+                await canal.edit(sync_permissions=False)
             await canal.set_permissions(guild.default_role, read_messages=False)
             await canal.set_permissions(cargo_membro, read_messages=True, send_messages=True)
         except:
             pass
-    await ctx.send("✅ Pronto! Agora quem entrar só vê #regras até aceitar! Quem já tem cargo Membro já vê tudo.")
+    await ctx.send("✅ Pronto! Agora quem entrar só vê #regras e #entrada até aceitar!")
 
-# ===== ATENDIMENTO - SÓ 1 ASSUME =====
+# ===== ATENDIMENTO =====
 class ViewAtendimento(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-    @discord.ui.button(label="Assumir Atendimento", style=discord.ButtonStyle.success, custom_id="btn_assumir")
+    @discord.ui.button(label="Assumir Atendimento", style=discord.ButtonStyle.secondary, custom_id="btn_assumir")
     async def assumir(self, interaction: discord.Interaction, button: discord.ui.Button):
         if discord.utils.get(interaction.user.roles, id=ID_ATENDENTE) is None and not interaction.user.guild_permissions.administrator:
             await interaction.response.send_message("Só a equipe pode assumir!", ephemeral=True)
@@ -230,12 +316,12 @@ class ViewAtendimento(discord.ui.View):
 class ViewPainelCompra(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-    @discord.ui.button(label="Abrir Ticket", style=discord.ButtonStyle.primary, custom_id="btn_abrir_ticket")
+    @discord.ui.button(label="Abrir Ticket", style=discord.ButtonStyle.secondary, custom_id="btn_abrir_ticket")
     async def abrir(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(ModalTicket())
 
 class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
-    nick = discord.ui.TextInput(label="Seu Nick no Roblox", placeholder="Ex: Ssousa_5", required=True)
+    nick = discord.ui.TextInput(label="Seu Nick no Roblox", placeholder="Ex: user123", required=True)
     quantidade = discord.ui.TextInput(label="Quantidade", placeholder="Ex: 199 Robux", required=True)
     metodo = discord.ui.TextInput(label="Método", placeholder="Ex: Game pass", required=True)
     async def on_submit(self, interaction: discord.Interaction):
@@ -249,11 +335,15 @@ class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
         cargo_atendente = guild.get_role(ID_ATENDENTE)
         if cargo_atendente:
             overwrites[cargo_atendente] = discord.PermissionOverwrite(read_messages=True, send_messages=True)
-        canal = await guild.create_text_channel(f"ticket-{interaction.user.name}", category=categoria_pag, overwrites=overwrites)
+        nome_canal = self.nick.value.lower().replace(" ", "-").replace("_", "-")
+        nome_canal = "".join(c for c in nome_canal if c.isalnum() or c == "-")
+        if not nome_canal:
+            nome_canal = interaction.user.name
+        canal = await guild.create_text_channel(f"ticket-{nome_canal}", category=categoria_pag, overwrites=overwrites)
         embed_ticket = discord.Embed(title="NOVO PEDIDO | SD MARKET", description=f"Olá {interaction.user.mention}! Obrigado por comprar na SD MARKET.\n\nAguarde um atendente, já já te atendemos!", color=PRETO)
         embed_ticket.add_field(name="Cliente", value=f"{interaction.user.mention}\nNick: {self.nick.value}", inline=True)
         embed_ticket.add_field(name="Pedido", value=f"Nick: {self.nick.value}\nQtd: {self.quantidade.value}\nMétodo: {self.metodo.value}", inline=False)
-        await canal.send(embed=embed_ticket)
+        await canal.send(embed=embed_ticket, view=ViewTicketControles())
         canal_atend = bot.get_channel(ID_ATENDIMENTO)
         if canal_atend:
             embed_atend = discord.Embed(title="NOVO TICKET - PAGAMENTO", description="Um novo ticket foi criado e está aguardando atendimento.", color=PRETO)
@@ -337,15 +427,12 @@ async def setup(ctx):
         async for m in canal_calc.history(limit=20):
             try: await m.delete()
             except: pass
-        embed1 = discord.Embed(title="🧮 Calculadora de Robux", description="Descubra quanto custa uma quantidade de Robux\nou quantos Robux você consegue comprar.", color=AZUL)
-        embed1.add_field(name="🔵 Robux por Game Pass", value="Informe a quantidade de Robux desejada e\nconsulte os valores com e sem taxa.", inline=False)
-        await canal_calc.send(embed=embed1, view=ViewCalcPassSozinho())
-        embed2 = discord.Embed(description="", color=AZUL)
-        embed2.add_field(name="🔵 Robux via Pluss", value="Informe a quantidade de Robux desejada e\nconsulte o valor via Pluss.", inline=False)
-        embed2.add_field(name="🔴 Reais para Robux", value="Informe um valor em reais e veja quantos Robux\nvocê recebe no preço com taxa.\nMínimo: equivalente a **50 Robux**.", inline=False)
-        embed2.set_footer(text="🌟 Equipe SD MARKET | Selecione uma das opções acima para iniciar a simulação")
-        await canal_calc.send(embed=embed2, view=ViewCalcPlussSozinho())
-    # Painel de avaliação
+        embed_calc = discord.Embed(title="🧮 Calculadora de Robux", description="Descubra quanto custa uma quantidade de Robux\nou quantos Robux você consegue comprar.", color=PRETO)
+        embed_calc.add_field(name="🎮 Robux por Game Pass", value="Informe a quantidade de Robux desejada e\nconsulte os valores com e sem taxa.", inline=False)
+        embed_calc.add_field(name="💜 Robux via Pluss", value="Informe a quantidade de Robux desejada e\nconsulte o valor via Pluss.", inline=False)
+        embed_calc.add_field(name="💰 Reais para Robux", value="Informe um valor em reais e veja quantos Robux\nvocê recebe.", inline=False)
+        embed_calc.set_footer(text="SD MARKET | Selecione uma das opções acima para iniciar a simulação")
+        await canal_calc.send(embed=embed_calc, view=ViewCalculadora())
     canal_av = bot.get_channel(ID_AVALIACAO)
     if canal_av:
         async for m in canal_av.history(limit=20):
@@ -353,7 +440,7 @@ async def setup(ctx):
                 if m.author == bot.user:
                     await m.delete()
             except: pass
-        embed_av = discord.Embed(title="⭐ AVALIAÇÕES | SD MARKET", description="Comprou na SD MARKET? Conta pra gente como foi! 💖\n\nManda aqui sua avaliação, o que achou do atendimento e da entrega!\n\nSua avaliação ajuda muito a loja a crescer! ✨", color=PRETO)
+        embed_av = discord.Embed(title="⭐ AVALIAÇÕES | SD MARKET", description="Comprou na SD MARKET? Conta pra gente como foi!\n\nManda aqui sua avaliação, o que achou do atendimento e da entrega!\n\nSua avaliação ajuda muito a loja a crescer!", color=PRETO)
         embed_av.set_footer(text="SD MARKET • Obrigado pela confiança!")
         await canal_av.send(embed=embed_av)
     await ctx.send("Pronto! ✅")
@@ -363,8 +450,8 @@ async def on_ready():
     print(f"Bot online: {bot.user}")
     bot.add_view(ViewRegras())
     bot.add_view(ViewPainelCompra())
-    bot.add_view(ViewCalcPassSozinho())
-    bot.add_view(ViewCalcPlussSozinho())
+    bot.add_view(ViewCalculadora())
     bot.add_view(ViewAtendimento())
+    bot.add_view(ViewTicketControles())
 
 bot.run(TOKEN)
