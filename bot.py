@@ -33,26 +33,20 @@ ID_AVALIACAO = 1577757991648624700
 ID_ENTRADA = 1579246259229696000
 ID_DONO = 1268687547026903285
 
-# ===== CALCULADORA - SEU CÓDIGO - NÃO MEXI EM NADA =====
-# Tabela Game Pass - Swift Buxx (COM TAXA)
+# ===== CALCULADORA - VERSÃO QUE FUNCIONA EM QUALQUER DISCORD.PY =====
 TABELA_GAMEPASS = {
     100: 5.50, 200: 10.00, 300: 14.50, 400: 19.00, 500: 23.50,
     600: 28.00, 700: 32.50, 800: 37.00, 900: 41.50, 1000: 46.00
 }
-
-# Robux Sem Taxa - JÁ COM +1 REAL
 TABELA_SEM_TAXA = {
     100: 4.49, 200: 7.98, 300: 11.47, 400: 14.96, 500: 18.45,
     600: 21.94, 700: 25.43, 800: 28.92, 900: 32.41, 1000: 35.90
 }
-
-# Pluss
 TABELA_PLUS = {
     100: 5.90, 200: 11.90, 300: 16.90, 400: 21.90, 500: 26.90,
     600: 30.90, 700: 36.90, 800: 40.90, 900: 45.90, 1000: 52.90
 }
 
-# --- MODAL GAME PASS - MOSTRA COM E SEM TAXA ---
 class ModalGamePass(discord.ui.Modal, title="Robux por Game Pass"):
     qtd = discord.ui.TextInput(label="Quantos Robux?", placeholder="Ex: 100", max_length=6)
     async def on_submit(self, interaction: discord.Interaction):
@@ -67,7 +61,6 @@ class ModalGamePass(discord.ui.Modal, title="Robux por Game Pass"):
         except:
             await interaction.response.send_message("Digita só número!", ephemeral=True)
 
-# --- MODAL PLUSS ---
 class ModalPluss(discord.ui.Modal, title="Robux via Pluss"):
     qtd = discord.ui.TextInput(label="Quantos Robux?", placeholder="Ex: 100", max_length=6)
     async def on_submit(self, interaction: discord.Interaction):
@@ -78,42 +71,27 @@ class ModalPluss(discord.ui.Modal, title="Robux via Pluss"):
         except:
             await interaction.response.send_message("Digita só número!", ephemeral=True)
 
-# --- LAYOUT EXATO DA SUA FOTO - PARTE 1 E PARTE 2 ---
-class CalculadoraLayout(discord.ui.LayoutView):
+class ViewCalcGamePass(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-
-        # PARTE 1
-        c1 = discord.ui.Container(accent_color=discord.Color.red())
-        c1.add_item(discord.ui.TextDisplay("☀️ **Calculadora de Robux**"))
-        c1.add_item(discord.ui.TextDisplay("Consulte os valores e simule a sua compra de forma rápida e segura."))
-        c1.add_item(discord.ui.Separator())
-        c1.add_item(discord.ui.TextDisplay("☀️ **Robux por Game Pass**"))
-        c1.add_item(discord.ui.TextDisplay("Informe a quantidade de Robux desejada e consulte os valores com e sem taxa."))
-        btn1 = discord.ui.Button(label="⠀⠀⠀⠀Calcular⠀⠀⠀⠀", style=discord.ButtonStyle.secondary, custom_id="btn_gamepass")
-        btn1.callback = self.btn_gamepass_callback
-        c1.add_item(discord.ui.ActionRow(btn1))
-        self.add_item(c1)
-
-        # PARTE 2
-        c2 = discord.ui.Container(accent_color=discord.Color.red())
-        c2.add_item(discord.ui.TextDisplay("☀️ **Robux via Pluss**"))
-        c2.add_item(discord.ui.TextDisplay("Informe a quantidade de Robux desejada e consulte o valor via Pluss."))
-        c2.add_item(discord.ui.TextDisplay("Equipe Swift Buxx | Selecione uma das opções abaixo para iniciar a simulação"))
-        btn2 = discord.ui.Button(label="⠀⠀⠀⠀Calcular⠀⠀⠀⠀", style=discord.ButtonStyle.secondary, custom_id="btn_pluss")
-        btn2.callback = self.btn_pluss_callback
-        c2.add_item(discord.ui.ActionRow(btn2))
-        self.add_item(c2)
-
-    async def btn_gamepass_callback(self, interaction: discord.Interaction):
+    @discord.ui.button(label="⠀⠀⠀⠀Calcular⠀⠀⠀⠀", style=discord.ButtonStyle.secondary, custom_id="btn_gamepass")
+    async def btn_gamepass(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(ModalGamePass())
 
-    async def btn_pluss_callback(self, interaction: discord.Interaction):
+class ViewCalcPluss(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+    @discord.ui.button(label="⠀⠀⠀⠀Calcular⠀⠀⠀⠀", style=discord.ButtonStyle.secondary, custom_id="btn_pluss")
+    async def btn_pluss(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(ModalPluss())
 
 @bot.command()
 async def calculadora(ctx):
-    await ctx.send(view=CalculadoraLayout())
+    e1 = discord.Embed(title="☀️ Calculadora de Robux", description="Consulte os valores e simule a sua compra de forma rápida e segura.", color=PRETO)
+    e1.add_field(name="☀️ Robux por Game Pass", value="Informe a quantidade de Robux desejada e consulte os valores com e sem taxa.", inline=False)
+    await ctx.send(embed=e1, view=ViewCalcGamePass())
+    e2 = discord.Embed(title="☀️ Robux via Pluss", description="Informe a quantidade de Robux desejada e consulte o valor via Pluss.\n\nEquipe Swift Buxx | Selecione uma das opções abaixo para iniciar a simulação", color=PRETO)
+    await ctx.send(embed=e2, view=ViewCalcPluss())
 
 # ===== REGRAS =====
 class ViewRegras(discord.ui.View):
@@ -130,7 +108,6 @@ class ViewRegras(discord.ui.View):
         await interaction.user.add_roles(cargo)
         await interaction.response.send_message("✅ Regras aceitas! Bem-vindo(a) à SD MARKET! Todos os canais foram liberados pra você!", ephemeral=True)
 
-# ===== AVALIAÇÃO =====
 @bot.event
 async def on_message(message):
     if message.author.bot:
@@ -146,7 +123,6 @@ async def on_message(message):
             pass
     await bot.process_commands(message)
 
-# ===== ENTRADA =====
 @bot.event
 async def on_member_join(member):
     cargo = discord.utils.get(member.guild.roles, name="Membro")
@@ -162,7 +138,6 @@ async def on_member_join(member):
     except:
         pass
 
-# ===== TRAVA AUTOMÁTICA - PERMANENTE =====
 @bot.event
 async def on_guild_channel_create(channel):
     guild = channel.guild
@@ -189,7 +164,6 @@ async def on_guild_channel_create(channel):
     except:
         pass
 
-# ===== BOTÕES DENTRO DO TICKET =====
 class ViewTicketControles(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -215,7 +189,6 @@ class ViewTicketControles(discord.ui.View):
         except:
             pass
 
-# ===== COMANDOS TICKET =====
 def is_equipe(ctx):
     return discord.utils.get(ctx.author.roles, id=ID_ATENDENTE) is not None or ctx.author.guild_permissions.administrator or ctx.author.guild_permissions.manage_channels
 
@@ -291,7 +264,6 @@ async def cmd_trancar(ctx):
             pass
     await ctx.send("✅ Pronto! Agora quem entrar só vê #regras e #entrada até aceitar!")
 
-# ===== ATENDIMENTO =====
 class ViewAtendimento(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -320,7 +292,6 @@ class ViewAtendimento(discord.ui.View):
         await interaction.message.edit(embed=novo, view=view_travada)
         await interaction.response.send_message("Você assumiu o atendimento!", ephemeral=True)
 
-# ===== TICKET =====
 class ViewPainelCompra(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -363,7 +334,6 @@ class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
             await canal_atend.send(embed=embed_atend, view=ViewAtendimento())
         await interaction.response.send_message(f"Ticket criado! Vá para {canal.mention}", ephemeral=True)
 
-# ===== SETUP =====
 @bot.command()
 async def setup(ctx):
     if not ctx.author.guild_permissions.administrator:
@@ -435,7 +405,11 @@ async def setup(ctx):
         async for m in canal_calc.history(limit=20):
             try: await m.delete()
             except: pass
-        await canal_calc.send(view=CalculadoraLayout())
+        e1 = discord.Embed(title="☀️ Calculadora de Robux", description="Consulte os valores e simule a sua compra de forma rápida e segura.", color=PRETO)
+        e1.add_field(name="☀️ Robux por Game Pass", value="Informe a quantidade de Robux desejada e consulte os valores com e sem taxa.", inline=False)
+        await canal_calc.send(embed=e1, view=ViewCalcGamePass())
+        e2 = discord.Embed(title="☀️ Robux via Pluss", description="Informe a quantidade de Robux desejada e consulte o valor via Pluss.\n\nEquipe Swift Buxx | Selecione uma das opções abaixo para iniciar a simulação", color=PRETO)
+        await canal_calc.send(embed=e2, view=ViewCalcPluss())
     canal_av = bot.get_channel(ID_AVALIACAO)
     if canal_av:
         async for m in canal_av.history(limit=20):
@@ -453,7 +427,8 @@ async def on_ready():
     print(f"Bot online: {bot.user}")
     bot.add_view(ViewRegras())
     bot.add_view(ViewPainelCompra())
-    bot.add_view(CalculadoraLayout())
+    bot.add_view(ViewCalcGamePass())
+    bot.add_view(ViewCalcPluss())
     bot.add_view(ViewAtendimento())
     bot.add_view(ViewTicketControles())
 
