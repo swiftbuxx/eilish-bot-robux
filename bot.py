@@ -1,9 +1,24 @@
 import discord
 from discord.ext import commands
 import os
+from flask import Flask
+from threading import Thread
 
 PRETO = 0x000000
 TOKEN = os.getenv("DISCORD_TOKEN")
+
+# ===== SITE FALSO PRA RENDER GRÁTIS NÃO DERRUBAR =====
+app = Flask('')
+
+@app.route('/')
+def home():
+    return "SD MARKET Bot Online!"
+
+def run_flask():
+    port = int(os.environ.get("PORT", 8080))
+    app.run(host='0.0.0.0', port=port)
+
+Thread(target=run_flask, daemon=True).start()
 
 intents = discord.Intents.all()
 bot = commands.Bot(command_prefix="!", intents=intents)
@@ -53,7 +68,6 @@ class ViewAtendimento(discord.ui.View):
     @discord.ui.button(label="Assumir Atendimento", style=discord.ButtonStyle.success, custom_id="btn_assumir")
     async def assumir(self, interaction: discord.Interaction, button: discord.ui.Button):
         embed = interaction.message.embeds[0]
-        # Pega os campos antigos
         cliente = embed.fields[0].value if len(embed.fields) > 0 else "N/A"
         ticket = embed.fields[2].value if len(embed.fields) > 2 else "N/A"
         pedido = embed.fields[3].value if len(embed.fields) > 3 else "N/A"
@@ -94,7 +108,6 @@ class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
         embed_ticket.add_field(name="Pedido", value=f"Produto: {self.produto.value}\nNick: {self.nick.value}\nQtd: {self.quantidade.value}\nMétodo: {self.metodo.value}", inline=False)
         await canal.send(embed=embed_ticket)
 
-        # ATENDIMENTO - SEM EMOJI
         canal_atend = bot.get_channel(ID_ATENDIMENTO)
         if canal_atend:
             embed_atend = discord.Embed(title="NOVO TICKET - PAGAMENTO", description="Um novo ticket foi criado e está aguardando atendimento.", color=PRETO)
@@ -115,7 +128,6 @@ async def setup(ctx):
         return
     await ctx.send("Enviando painéis... Aguarde!")
 
-    # 1. REGRAS
     canal_regras = bot.get_channel(ID_REGRAS)
     if canal_regras:
         async for m in canal_regras.history(limit=30):
@@ -177,7 +189,6 @@ async def setup(ctx):
         await canal_regras.send(embed=e6)
         await canal_regras.send(embed=e7, view=ViewRegras())
 
-    # 2. TICKET - COMPRE-AQUI
     canal_compre = bot.get_channel(ID_COMPRE)
     if canal_compre:
         async for m in canal_compre.history(limit=20):
@@ -186,7 +197,6 @@ async def setup(ctx):
         embed_ticket = discord.Embed(title="✦ COMPRAR | SD MARKET", description="✦ Olá! Bem-vindo(a) à SD MARKET!\nÉ um prazer ter você por aqui!\n\n➤ Agradecemos pela preferência e pela confiança em nossa loja. ♡\n➤ Deseja comprar Robux? É simples! Clique no botão abaixo e abra um ticket para realizar seu pedido.\n➤ Nossa equipe estará disponível para atender você e esclarecer suas dúvidas.\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
         await canal_compre.send(embed=embed_ticket, view=ViewPainelCompra())
 
-    # 3. CALCULADORA
     canal_calc = bot.get_channel(ID_CALC)
     if canal_calc:
         async for m in canal_calc.history(limit=20):
