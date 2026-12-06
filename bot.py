@@ -33,106 +33,87 @@ ID_AVALIACAO = 1577757991648624700
 ID_ENTRADA = 1579246259229696000
 ID_DONO = 1268687547026903285
 
-# ===== PREÇOS NOVOS =====
-# GAME PASS: 100 = 4,60 / 1000 = 46,00 -> 0,046 por Robux
-PRECO_PASS_COM_TAXA = 0.046
-PRECO_PASS_SEM_TAXA = 0.0349
-# PLUSS: tabela exata da foto
-TABELA_PLUSS = {100: 5.90, 200: 11.90, 300: 16.90, 400: 21.90, 500: 26.90, 600: 30.90, 700: 36.90, 800: 40.90, 900: 45.90, 1000: 52.90}
-def preco_pluss(q):
-    if q in TABELA_PLUSS:
-        return TABELA_PLUSS[q]
-    # Se não for 100,200...1000, calcula proporcional pela tabela
-    # Ex: 150 = 100 (5,90) + 50 proporcional (2,65) = 8,55
-    base = (q // 100) * 100
-    resto = q % 100
-    if base in TABELA_PLUSS:
-        preco_base = TABELA_PLUSS[base]
-    elif base == 0:
-        preco_base = 0
-    else:
-        preco_base = (base / 1000) * 52.90
-    return preco_base + (resto * 0.0529)
-def robux_por_reais_pluss(reais):
-    # Acha quantos Robux dá pra comprar com X reais na tabela Pluss
-    for q in sorted(TABELA_PLUSS.keys(), reverse=True):
-        if reais >= TABELA_PLUSS[q]:
-            sobra = reais - TABELA_PLUSS[q]
-            return q + int(sobra / 0.0529)
-    return int(reais / 0.059)
+# ===== CALCULADORA - SEU CÓDIGO - NÃO MEXI EM NADA =====
+# Tabela Game Pass - Swift Buxx (COM TAXA)
+TABELA_GAMEPASS = {
+    100: 5.50, 200: 10.00, 300: 14.50, 400: 19.00, 500: 23.50,
+    600: 28.00, 700: 32.50, 800: 37.00, 900: 41.50, 1000: 46.00
+}
 
-# ===== CALCULADORA - PRETO E BRANCO - 1 MENSAGEM SÓ =====
-class ViewCalculadora(discord.ui.View):
+# Robux Sem Taxa - JÁ COM +1 REAL
+TABELA_SEM_TAXA = {
+    100: 4.49, 200: 7.98, 300: 11.47, 400: 14.96, 500: 18.45,
+    600: 21.94, 700: 25.43, 800: 28.92, 900: 32.41, 1000: 35.90
+}
+
+# Pluss
+TABELA_PLUS = {
+    100: 5.90, 200: 11.90, 300: 16.90, 400: 21.90, 500: 26.90,
+    600: 30.90, 700: 36.90, 800: 40.90, 900: 45.90, 1000: 52.90
+}
+
+# --- MODAL GAME PASS - MOSTRA COM E SEM TAXA ---
+class ModalGamePass(discord.ui.Modal, title="Robux por Game Pass"):
+    qtd = discord.ui.TextInput(label="Quantos Robux?", placeholder="Ex: 100", max_length=6)
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            q = int(self.qtd.value)
+            com_taxa = TABELA_GAMEPASS.get(q, q * 0.046)
+            sem_taxa = TABELA_SEM_TAXA.get(q, q * 0.0359)
+            await interaction.response.send_message(
+                f"🎫 **Robux por Game Pass**\n{q} Robux\n\n✅ **Sem Taxa:** R${sem_taxa:.2f}\n🎫 **Com Taxa:** R${com_taxa:.2f}",
+                ephemeral=True
+            )
+        except:
+            await interaction.response.send_message("Digita só número!", ephemeral=True)
+
+# --- MODAL PLUSS ---
+class ModalPluss(discord.ui.Modal, title="Robux via Pluss"):
+    qtd = discord.ui.TextInput(label="Quantos Robux?", placeholder="Ex: 100", max_length=6)
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            q = int(self.qtd.value)
+            total = TABELA_PLUS.get(q, q * 0.0529)
+            await interaction.response.send_message(f"💠 **Robux via Pluss**\n{q} Robux = **R${total:.2f}**", ephemeral=True)
+        except:
+            await interaction.response.send_message("Digita só número!", ephemeral=True)
+
+# --- LAYOUT EXATO DA SUA FOTO - PARTE 1 E PARTE 2 ---
+class CalculadoraLayout(discord.ui.LayoutView):
     def __init__(self):
         super().__init__(timeout=None)
-    @discord.ui.button(label="calcular via pass", style=discord.ButtonStyle.secondary, custom_id="btn_calc_pass", emoji="🎮")
-    async def calc_pass(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(ModalCalcPass())
-    @discord.ui.button(label="calcular via pluss", style=discord.ButtonStyle.secondary, custom_id="btn_calc_pluss", emoji="💜")
-    async def calc_pluss(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(ModalCalcPluss())
-    @discord.ui.button(label="Reais para Robux", style=discord.ButtonStyle.secondary, custom_id="btn_calc_reais", emoji="💰")
-    async def calc_reais(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(ModalCalcReais())
 
-class ModalCalcPass(discord.ui.Modal, title="Calcular via Game Pass"):
-    qtd = discord.ui.TextInput(label="Quantos Robux você quer?", placeholder="Ex: 1000", required=True)
-    async def on_submit(self, interaction: discord.Interaction):
-        try:
-            q = int(self.qtd.value.replace(".", "").replace(",", ""))
-        except:
-            await interaction.response.send_message("Coloque só números!", ephemeral=True)
-            return
-        preco_sem_taxa = q * PRECO_PASS_SEM_TAXA
-        recebe_sem_taxa = int(q * 0.7)
-        preco_com_taxa = q * PRECO_PASS_COM_TAXA
-        gamepass_com_taxa = math.ceil(q / 0.7)
-        def fmt(n):
-            return f"{n:,}".replace(",", ".")
-        embed = discord.Embed(title="🧮 Calculadora de Robux", color=PRETO)
-        embed.add_field(name="📕 Consulta", value=f"Quantidade informada: **{fmt(q)} Robux**", inline=False)
-        embed.add_field(name="🚫 Sem taxa", value=f"Pague **R${preco_sem_taxa:.2f}**.\n\nO Roblox desconta 30% e você recebe **{fmt(recebe_sem_taxa)} Robux**.\nPara a gamepass, o valor fica em **{fmt(q)} Robux**.", inline=False)
-        embed.add_field(name="🟥 Com taxa", value=f"Pague **R${preco_com_taxa:.2f}**.\n\nVocê recebe **{fmt(q)} Robux**.\n\nPara receber esse valor, a gamepass deve custar **{fmt(gamepass_com_taxa)} Robux**.", inline=False)
-        embed.set_footer(text="SD MARKET • Só você pode ver esta mensagem")
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        # PARTE 1
+        c1 = discord.ui.Container(accent_color=discord.Color.red())
+        c1.add_item(discord.ui.TextDisplay("☀️ **Calculadora de Robux**"))
+        c1.add_item(discord.ui.TextDisplay("Consulte os valores e simule a sua compra de forma rápida e segura."))
+        c1.add_item(discord.ui.Separator())
+        c1.add_item(discord.ui.TextDisplay("☀️ **Robux por Game Pass**"))
+        c1.add_item(discord.ui.TextDisplay("Informe a quantidade de Robux desejada e consulte os valores com e sem taxa."))
+        btn1 = discord.ui.Button(label="⠀⠀⠀⠀Calcular⠀⠀⠀⠀", style=discord.ButtonStyle.secondary, custom_id="btn_gamepass")
+        btn1.callback = self.btn_gamepass_callback
+        c1.add_item(discord.ui.ActionRow(btn1))
+        self.add_item(c1)
 
-class ModalCalcPluss(discord.ui.Modal, title="Calcular via Pluss"):
-    qtd = discord.ui.TextInput(label="Quantos Robux você quer?", placeholder="Ex: 1000", required=True)
-    async def on_submit(self, interaction: discord.Interaction):
-        try:
-            q = int(self.qtd.value.replace(".", "").replace(",", ""))
-        except:
-            await interaction.response.send_message("Coloque só números!", ephemeral=True)
-            return
-        preco_pluss = preco_pluss(q)
-        def fmt(n):
-            return f"{n:,}".replace(",", ".")
-        embed = discord.Embed(title="🧮 Calculadora de Robux", color=PRETO)
-        embed.add_field(name="📕 Consulta", value=f"Quantidade informada: **{fmt(q)} Robux**", inline=False)
-        embed.add_field(name="💜 Via Pluss", value=f"Pague **R${preco_pluss:.2f}**.\n\nVocê recebe **{fmt(q)} Robux**.\n\nSem desconto do Roblox, valor direto via Pluss.", inline=False)
-        embed.set_footer(text="SD MARKET • Só você pode ver esta mensagem")
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        # PARTE 2
+        c2 = discord.ui.Container(accent_color=discord.Color.red())
+        c2.add_item(discord.ui.TextDisplay("☀️ **Robux via Pluss**"))
+        c2.add_item(discord.ui.TextDisplay("Informe a quantidade de Robux desejada e consulte o valor via Pluss."))
+        c2.add_item(discord.ui.TextDisplay("Equipe Swift Buxx | Selecione uma das opções abaixo para iniciar a simulação"))
+        btn2 = discord.ui.Button(label="⠀⠀⠀⠀Calcular⠀⠀⠀⠀", style=discord.ButtonStyle.secondary, custom_id="btn_pluss")
+        btn2.callback = self.btn_pluss_callback
+        c2.add_item(discord.ui.ActionRow(btn2))
+        self.add_item(c2)
 
-class ModalCalcReais(discord.ui.Modal, title="Reais para Robux"):
-    valor = discord.ui.TextInput(label="Quanto em reais você tem?", placeholder="Ex: 50", required=True)
-    async def on_submit(self, interaction: discord.Interaction):
-        try:
-            reais = float(self.valor.value.replace(",", "."))
-        except:
-            await interaction.response.send_message("Coloque só números!", ephemeral=True)
-            return
-        robux_com_taxa = int(reais / PRECO_PASS_COM_TAXA)
-        robux_sem_taxa = int((reais / PRECO_PASS_SEM_TAXA) * 0.7)
-        robux_pluss = robux_por_reais_pluss(reais)
-        def fmt(n):
-            return f"{n:,}".replace(",", ".")
-        embed = discord.Embed(title="🧮 Calculadora de Robux", color=PRETO)
-        embed.add_field(name="📕 Consulta", value=f"Valor informado: **R$ {reais:.2f}**", inline=False)
-        embed.add_field(name="✅ Com taxa", value=f"Você recebe **{fmt(robux_com_taxa)} Robux**", inline=False)
-        embed.add_field(name="🚫 Sem taxa", value=f"Você recebe **{fmt(robux_sem_taxa)} Robux**", inline=False)
-        embed.add_field(name="💜 Via Pluss", value=f"Você recebe **{fmt(robux_pluss)} Robux**", inline=False)
-        embed.set_footer(text="SD MARKET • Só você pode ver esta mensagem")
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+    async def btn_gamepass_callback(self, interaction: discord.Interaction):
+        await interaction.response.send_modal(ModalGamePass())
+
+    async def btn_pluss_callback(self, interaction: discord.Interaction):
+        await interaction.response.send_modal(ModalPluss())
+
+@bot.command()
+async def calculadora(ctx):
+    await ctx.send(view=CalculadoraLayout())
 
 # ===== REGRAS =====
 class ViewRegras(discord.ui.View):
@@ -178,6 +159,33 @@ async def on_member_join(member):
             embed = discord.Embed(title="👋 Bem-vindo(a) à SD MARKET!", description=f"{member.mention} entrou no servidor!\n\n📜 Leia as regras em <#{ID_REGRAS}> e clique em **Li e Aceito as Regras** pra liberar todos os canais!", color=PRETO)
             embed.set_thumbnail(url=member.display_avatar.url)
             await canal_entrada.send(embed=embed)
+    except:
+        pass
+
+# ===== TRAVA AUTOMÁTICA - PERMANENTE =====
+@bot.event
+async def on_guild_channel_create(channel):
+    guild = channel.guild
+    cargo_membro = discord.utils.get(guild.roles, name="Membro")
+    if not cargo_membro:
+        return
+    if isinstance(channel, discord.CategoryChannel):
+        if channel.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA]:
+            return
+        try:
+            await channel.set_permissions(guild.default_role, read_messages=False)
+            await channel.set_permissions(cargo_membro, read_messages=True)
+        except:
+            pass
+        return
+    if channel.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA, ID_REGRAS, ID_ENTRADA]:
+        return
+    if channel.name.startswith("ticket-"):
+        return
+    try:
+        await channel.edit(sync_permissions=False)
+        await channel.set_permissions(guild.default_role, read_messages=False)
+        await channel.set_permissions(cargo_membro, read_messages=True, send_messages=True)
     except:
         pass
 
@@ -427,12 +435,7 @@ async def setup(ctx):
         async for m in canal_calc.history(limit=20):
             try: await m.delete()
             except: pass
-        embed_calc = discord.Embed(title="🧮 Calculadora de Robux", description="Descubra quanto custa uma quantidade de Robux\nou quantos Robux você consegue comprar.", color=PRETO)
-        embed_calc.add_field(name="🎮 Robux por Game Pass", value="Informe a quantidade de Robux desejada e\nconsulte os valores com e sem taxa.", inline=False)
-        embed_calc.add_field(name="💜 Robux via Pluss", value="Informe a quantidade de Robux desejada e\nconsulte o valor via Pluss.", inline=False)
-        embed_calc.add_field(name="💰 Reais para Robux", value="Informe um valor em reais e veja quantos Robux\nvocê recebe.", inline=False)
-        embed_calc.set_footer(text="SD MARKET | Selecione uma das opções acima para iniciar a simulação")
-        await canal_calc.send(embed=embed_calc, view=ViewCalculadora())
+        await canal_calc.send(view=CalculadoraLayout())
     canal_av = bot.get_channel(ID_AVALIACAO)
     if canal_av:
         async for m in canal_av.history(limit=20):
@@ -450,7 +453,7 @@ async def on_ready():
     print(f"Bot online: {bot.user}")
     bot.add_view(ViewRegras())
     bot.add_view(ViewPainelCompra())
-    bot.add_view(ViewCalculadora())
+    bot.add_view(CalculadoraLayout())
     bot.add_view(ViewAtendimento())
     bot.add_view(ViewTicketControles())
 
