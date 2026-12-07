@@ -32,6 +32,14 @@ ID_CATEGORIA_ENTREGA = 1577759226523160597
 ID_AVALIACAO = 1577757991648624700
 ID_ENTRADA = 1579246259229696000
 ID_DONO = 1268687547026903285
+ID_CARGO_AVALIACAO_PENDENTE = 1579283906811797594
+
+# ===== BANNERS - COLA O LINK DO DISCORD AQUI =====
+LINK_BANNER_ENTRADA = "LINK_DO_BANNER_BEM_VINDO_AQUI"
+LINK_BANNER_CALC = "LINK_DO_BANNER_CALC_AQUI"
+
+# ===== CHAVE PIX PADRAO =====
+CHAVE_PIX_PADRAO = "SUA-CHAVE-PIX-AQUI"
 
 # ===== CALCULADORA - VERSÃO QUE FUNCIONA EM QUALQUER DISCORD.PY =====
 TABELA_GAMEPASS = {
@@ -89,6 +97,7 @@ class ViewCalcPluss(discord.ui.View):
 async def calculadora(ctx):
     e1 = discord.Embed(title="☀️ Calculadora de Robux", description="Consulte os valores e simule a sua compra de forma rápida e segura.", color=PRETO)
     e1.add_field(name="☀️ Robux por Game Pass", value="Informe a quantidade de Robux desejada e consulte os valores com e sem taxa.", inline=False)
+    e1.set_image(url=LINK_BANNER_CALC)
     await ctx.send(embed=e1, view=ViewCalcGamePass())
     e2 = discord.Embed(title="☀️ Robux via Pluss", description="Informe a quantidade de Robux desejada e consulte o valor via Pluss.\n\nEquipe Swift Buxx | Selecione uma das opções abaixo para iniciar a simulação", color=PRETO)
     await ctx.send(embed=e2, view=ViewCalcPluss())
@@ -132,8 +141,10 @@ async def on_member_join(member):
     try:
         canal_entrada = bot.get_channel(ID_ENTRADA)
         if canal_entrada:
-            embed = discord.Embed(title="👋 Bem-vindo(a) à SD MARKET!", description=f"{member.mention} entrou no servidor!\n\n📜 Leia as regras em <#{ID_REGRAS}> e clique em **Li e Aceito as Regras** pra liberar todos os canais!", color=PRETO)
+            embed = discord.Embed(title="Bem-vindo(a) a SD MARKET!", description=f"Ola {member.mention}, que bom ter voce aqui!\n\nA SD MARKET e a sua loja de Robux com atendimento rapido, seguro e com preco justo.\n\n**Pra liberar tudo, faz assim:**\n1. Vai em <#{ID_REGRAS}>\n2. Le rapidinho e clica em **Li e Aceito as Regras**\n3. Pronto! Vai liberar todos os canais!\n\n**O que voce encontra aqui:**\n- Comprar Robux em <#{ID_COMPRE}> - E so abrir um ticket, falar seu nick, a quantidade e o metodo\n- Simular o valor em <#{ID_CALC}> - Ve quanto custa com taxa, sem taxa e via Pluss\n- Ver avaliacoes de quem ja comprou em <#{ID_AVALIACAO}>\n\n**Antes de comprar, leia:**\n- Confira seu nick do Roblox antes de enviar\n- Pagamento so depois que o atendente confirmar no ticket\n- Entrega em ate 72 horas apos a confirmacao do pagamento\n- Guarde o comprovante ate receber seu Robux\n\nQualquer duvida, abre um ticket que a gente te ajuda!\nObrigado por escolher a SD MARKET!", color=PRETO)
             embed.set_thumbnail(url=member.display_avatar.url)
+            embed.set_image(url=LINK_BANNER_ENTRADA)
+            embed.set_footer(text="SD MARKET - Sua confianca, nossa prioridade!")
             await canal_entrada.send(embed=embed)
     except:
         pass
@@ -175,8 +186,13 @@ class ViewTicketControles(discord.ui.View):
         categoria_entrega = bot.get_channel(ID_CATEGORIA_ENTREGA)
         if categoria_entrega:
             await interaction.channel.edit(category=categoria_entrega)
-        embed = discord.Embed(title="✅ PAGAMENTO CONFIRMADO!", description=f"{interaction.user.mention} confirmou o pagamento!\n\nTicket movido para **Entrega**.", color=PRETO)
-        await interaction.response.send_message(embed=embed)
+        try:
+            await interaction.channel.purge(limit=100)
+        except:
+            pass
+        embed = discord.Embed(title="Pagamento Confirmado!", description="Seu pagamento foi confirmado!\n\n**Aguarde que um moderador ira pagar os seus Robux.**\n\nNao se preocupe, ja estamos cuidando do seu pedido!\nAssim que for pago, avisamos aqui mesmo no ticket.", color=PRETO)
+        embed.set_footer(text="SD MARKET - Entrega em ate 72 horas")
+        await interaction.channel.send(embed=embed)
     @discord.ui.button(label="Fechar Ticket", style=discord.ButtonStyle.secondary, custom_id="btn_ticket_fechar", emoji="🔒")
     async def btn_fechar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if discord.utils.get(interaction.user.roles, id=ID_ATENDENTE) is None and not interaction.user.guild_permissions.administrator:
@@ -192,6 +208,50 @@ class ViewTicketControles(discord.ui.View):
 def is_equipe(ctx):
     return discord.utils.get(ctx.author.roles, id=ID_ATENDENTE) is not None or ctx.author.guild_permissions.administrator or ctx.author.guild_permissions.manage_channels
 
+# ===== AVALIAR - DA CARGO AVALIACAO PENDENTE =====
+@bot.command(name="avaliar")
+async def cmd_avaliar(ctx, membro: discord.Member = None):
+    if not is_equipe(ctx):
+        await ctx.send("So a equipe pode usar!", delete_after=5)
+        return
+    if membro is None:
+        await ctx.send("Marca a pessoa! Ex: `!avaliar @pessoa`", delete_after=5)
+        return
+    cargo = ctx.guild.get_role(ID_CARGO_AVALIACAO_PENDENTE)
+    if not cargo:
+        await ctx.send("Cargo Avaliacao Pendente nao encontrado!", delete_after=10)
+        return
+    await membro.add_roles(cargo)
+    embed = discord.Embed(title="Avalie sua compra!", description=f"{membro.mention} sua compra foi finalizada!\n\nPode deixar sua avaliacao em <#{ID_AVALIACAO}>? Ajuda muito a loja a crescer!\n\nE so mandar uma mensagem la contando como foi o atendimento e a entrega!", color=PRETO)
+    await ctx.send(embed=embed)
+    try:
+        await membro.send(f"Opa! Sua compra na SD MARKET foi finalizada!\nPode avaliar a gente em <#{ID_AVALIACAO}>? Valeu demais!")
+    except:
+        pass
+
+@bot.command(name="avaliacao")
+async def cmd_avaliacao_alias(ctx, membro: discord.Member = None):
+    await cmd_avaliar(ctx, membro)
+
+# ===== PIX - MANDA SUA CHAVE =====
+@bot.command(name="pix")
+async def cmd_pix(ctx, membro: discord.Member = None, *, chave_pix=None):
+    if not is_equipe(ctx):
+        await ctx.send("So a equipe pode usar!", delete_after=5)
+        return
+    if membro is None:
+        await ctx.send("Usa assim: `!pix @pessoa`", delete_after=10)
+        return
+    if chave_pix is None:
+        chave_pix = CHAVE_PIX_PADRAO
+    embed = discord.Embed(title="Pagamento via PIX - SD MARKET", description=f"{membro.mention} segue a chave PIX para pagamento:\n\n**Chave PIX:**\n`{chave_pix}`\n\nFaz o pagamento e manda o comprovante aqui no ticket!", color=PRETO)
+    embed.set_footer(text="SD MARKET - Aguarde a confirmacao do atendente")
+    await ctx.send(embed=embed)
+    try:
+        await membro.send(f"SD MARKET - Segue sua chave PIX para pagamento:\n\n**Chave:** `{chave_pix}`\n\nFaz o pagamento e manda o comprovante no ticket!")
+    except:
+        pass
+
 @bot.command(name="pago")
 async def cmd_pago(ctx):
     if not ctx.channel.name.startswith("ticket-"):
@@ -203,7 +263,12 @@ async def cmd_pago(ctx):
     categoria_entrega = bot.get_channel(ID_CATEGORIA_ENTREGA)
     if categoria_entrega:
         await ctx.channel.edit(category=categoria_entrega)
-    embed = discord.Embed(title="✅ PAGAMENTO CONFIRMADO!", description=f"{ctx.author.mention} confirmou o pagamento!\n\nTicket movido para **Entrega**.", color=PRETO)
+    try:
+        await ctx.channel.purge(limit=100)
+    except:
+        pass
+    embed = discord.Embed(title="Pagamento Confirmado!", description="Seu pagamento foi confirmado!\n\n**Aguarde que um moderador ira pagar os seus Robux.**\n\nNao se preocupe, ja estamos cuidando do seu pedido!\nAssim que for pago, avisamos aqui mesmo no ticket.", color=PRETO)
+    embed.set_footer(text="SD MARKET - Entrega em ate 72 horas")
     await ctx.send(embed=embed)
 
 @bot.command(name="pagamento")
@@ -407,6 +472,7 @@ async def setup(ctx):
             except: pass
         e1 = discord.Embed(title="☀️ Calculadora de Robux", description="Consulte os valores e simule a sua compra de forma rápida e segura.", color=PRETO)
         e1.add_field(name="☀️ Robux por Game Pass", value="Informe a quantidade de Robux desejada e consulte os valores com e sem taxa.", inline=False)
+        e1.set_image(url=LINK_BANNER_CALC)
         await canal_calc.send(embed=e1, view=ViewCalcGamePass())
         e2 = discord.Embed(title="☀️ Robux via Pluss", description="Informe a quantidade de Robux desejada e consulte o valor via Pluss.\n\nEquipe Swift Buxx | Selecione uma das opções abaixo para iniciar a simulação", color=PRETO)
         await canal_calc.send(embed=e2, view=ViewCalcPluss())
