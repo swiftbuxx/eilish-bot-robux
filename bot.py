@@ -3,6 +3,8 @@ from discord.ext import commands
 import os
 import math
 import asyncio
+import random
+import re
 from flask import Flask
 from threading import Thread
 
@@ -34,14 +36,10 @@ ID_ENTRADA = 1579246259229696000
 ID_DONO = 1268687547026903285
 ID_CARGO_AVALIACAO_PENDENTE = 1579283906811797594
 
-# ===== BANNERS - COLA O LINK DO DISCORD AQUI =====
-LINK_BANNER_ENTRADA = "LINK_DO_BANNER_BEM_VINDO_AQUI"
-LINK_BANNER_CALC = "LINK_DO_BANNER_CALC_AQUI"
-
-# ===== CHAVE PIX PADRAO =====
+LINK_BANNER_ENTRADA = "https://cdn.discordapp.com/attachments/1577758128626208869/1579298368981565480/Cartao_de_luxo_Saint_DOr_em_prata_reluzente_1.png?ex=6b1753b9&is=6b160239&hm=114af309fcde970af7a66e2307cc3c51dacadc47b737a85fc256c6cb27395a2d"
+LINK_BANNER_CALC = "https://cdn.discordapp.com/attachments/1388009484059672640/1579279870784053278/ROBUX_em_Cromado_Luminoso.png?ex=6b17427e&is=6b15f0fe&hm=eb687b28c2032069067d93482ed31e3cb663b6b640bff8d2f9031f089c84fce9&"
 CHAVE_PIX_PADRAO = "SUA-CHAVE-PIX-AQUI"
 
-# ===== CALCULADORA - VERSÃO QUE FUNCIONA EM QUALQUER DISCORD.PY =====
 TABELA_GAMEPASS = {
     100: 5.50, 200: 10.00, 300: 14.50, 400: 19.00, 500: 23.50,
     600: 28.00, 700: 32.50, 800: 37.00, 900: 41.50, 1000: 46.00
@@ -62,10 +60,7 @@ class ModalGamePass(discord.ui.Modal, title="Robux por Game Pass"):
             q = int(self.qtd.value)
             com_taxa = TABELA_GAMEPASS.get(q, q * 0.046)
             sem_taxa = TABELA_SEM_TAXA.get(q, q * 0.0359)
-            await interaction.response.send_message(
-                f"🎫 **Robux por Game Pass**\n{q} Robux\n\n✅ **Sem Taxa:** R${sem_taxa:.2f}\n🎫 **Com Taxa:** R${com_taxa:.2f}",
-                ephemeral=True
-            )
+            await interaction.response.send_message(f"🎫 **Robux por Game Pass**\n{q} Robux\n\n✅ **Sem Taxa:** R${sem_taxa:.2f}\n🎫 **Com Taxa:** R${com_taxa:.2f}", ephemeral=True)
         except:
             await interaction.response.send_message("Digita só número!", ephemeral=True)
 
@@ -102,7 +97,6 @@ async def calculadora(ctx):
     e2 = discord.Embed(title="☀️ Robux via Pluss", description="Informe a quantidade de Robux desejada e consulte o valor via Pluss.\n\nEquipe Swift Buxx | Selecione uma das opções abaixo para iniciar a simulação", color=PRETO)
     await ctx.send(embed=e2, view=ViewCalcPluss())
 
-# ===== REGRAS =====
 class ViewRegras(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -175,6 +169,62 @@ async def on_guild_channel_create(channel):
     except:
         pass
 
+sorteios_ativos = {}
+def parse_tempo(texto):
+    m = re.match(r"(\d+)([smhd])", texto.lower())
+    if not m:
+        return None
+    valor, unidade = int(m.group(1)), m.group(2)
+    mult = {"s": 1, "m": 60, "h": 3600, "d": 86400}[unidade]
+    return valor * mult
+
+class ViewSorteio(discord.ui.View):
+    def __init__(self, sorteio_id="0"):
+        super().__init__(timeout=None)
+        self.sorteio_id = sorteio_id
+    @discord.ui.button(label="🎉 Participar", style=discord.ButtonStyle.secondary, custom_id="btn_sorteio_participar")
+    async def participar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        s = sorteios_ativos.get(self.sorteio_id)
+        if not s:
+            await interaction.response.send_message("Esse sorteio já acabou ou o bot reiniciou!", ephemeral=True)
+            return
+        if interaction.user.id in s["participantes"]:
+            s["participantes"].remove(interaction.user.id)
+            await interaction.response.send_message("Você saiu do sorteio!", ephemeral=True)
+        else:
+            s["participantes"].append(interaction.user.id)
+            await interaction.response.send_message("Você entrou no sorteio! Boa sorte! 🎉", ephemeral=True)
+        try:
+            embed = interaction.message.embeds[0]
+            embed.set_footer(text=f"SD MARKET • {len(s['participantes'])} participantes • Termina em {s['tempo_txt']}")
+            await interaction.message.edit(embed=embed)
+        except:
+            pass
+
+async def finalizar_sorteio(canal, msg_id, sorteio_id):
+    s = sorteios_ativos.get(sorteio_id)
+    if not s:
+        return
+    await asyncio.sleep(s["segundos"])
+    s = sorteios_ativos.pop(sorteio_id, None)
+    if not s:
+        return
+    try:
+        msg = await canal.fetch_message(msg_id)
+    except:
+        return
+    if not s["participantes"]:
+        embed = discord.Embed(title="🎉 Sorteio Encerrado!", description=f"**Prêmio:** {s['premio']}\n\nNinguém participou 😢", color=PRETO)
+        await msg.edit(embed=embed, view=None)
+        await canal.send("Ninguém participou do sorteio 😢")
+        return
+    vencedores = random.sample(s["participantes"], min(s["qtd_vencedores"], len(s["participantes"])))
+    mencoes = " ".join([f"<@{v}>" for v in vencedores])
+    embed = discord.Embed(title="🎉 Sorteio Encerrado!", description=f"**Prêmio:** {s['premio']}\n\n**Vencedor(es):** {mencoes}\n\nParabéns! Abra um ticket para resgatar!", color=PRETO)
+    embed.set_footer(text="SD MARKET - Obrigado por participar!")
+    await msg.edit(embed=embed, view=None)
+    await canal.send(f"🎉 Parabéns {mencoes}! Você ganhou **{s['premio']}**!\nAbra um ticket para resgatar seu prêmio!")
+
 class ViewTicketControles(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -208,7 +258,6 @@ class ViewTicketControles(discord.ui.View):
 def is_equipe(ctx):
     return discord.utils.get(ctx.author.roles, id=ID_ATENDENTE) is not None or ctx.author.guild_permissions.administrator or ctx.author.guild_permissions.manage_channels
 
-# ===== AVALIAR - DA CARGO AVALIACAO PENDENTE =====
 @bot.command(name="avaliar")
 async def cmd_avaliar(ctx, membro: discord.Member = None):
     if not is_equipe(ctx):
@@ -233,7 +282,6 @@ async def cmd_avaliar(ctx, membro: discord.Member = None):
 async def cmd_avaliacao_alias(ctx, membro: discord.Member = None):
     await cmd_avaliar(ctx, membro)
 
-# ===== PIX - MANDA SUA CHAVE =====
 @bot.command(name="pix")
 async def cmd_pix(ctx, membro: discord.Member = None, *, chave_pix=None):
     if not is_equipe(ctx):
@@ -251,6 +299,47 @@ async def cmd_pix(ctx, membro: discord.Member = None, *, chave_pix=None):
         await membro.send(f"SD MARKET - Segue sua chave PIX para pagamento:\n\n**Chave:** `{chave_pix}`\n\nFaz o pagamento e manda o comprovante no ticket!")
     except:
         pass
+
+@bot.command(name="sorteio")
+async def cmd_sorteio(ctx, tempo: str = None, qtd: int = 1, *, premio: str = None):
+    if not is_equipe(ctx):
+        await ctx.send("So a equipe pode criar sorteio!", delete_after=5)
+        return
+    if tempo is None or premio is None:
+        await ctx.send("Usa assim: `!sorteio 10m 1 100 Robux`\nEx: `!sorteio 1h 2 Nitro` / `!sorteio 1d 1 1000 Robux`", delete_after=10)
+        return
+    segundos = parse_tempo(tempo)
+    if segundos is None:
+        await ctx.send("Tempo invalido! Usa: `10s` `5m` `1h` `1d`", delete_after=5)
+        return
+    sorteio_id = str(ctx.message.id)
+    sorteios_ativos[sorteio_id] = {"premio": premio, "qtd_vencedores": qtd, "participantes": [], "segundos": segundos, "tempo_txt": tempo, "canal_id": ctx.channel.id, "autor": ctx.author.id}
+    embed = discord.Embed(title="🎉 SORTEIO - SD MARKET", description=f"**Prêmio:** {premio}\n\n**Vencedores:** {qtd}\n**Termina em:** {tempo}\n\nClique no botão **Participar** para entrar!", color=PRETO)
+    embed.set_footer(text=f"SD MARKET • 0 participantes • Termina em {tempo}")
+    msg = await ctx.send(embed=embed, view=ViewSorteio(sorteio_id))
+    sorteios_ativos[sorteio_id]["msg_id"] = msg.id
+    bot.loop.create_task(finalizar_sorteio(ctx.channel, msg.id, sorteio_id))
+    try: await ctx.message.delete()
+    except: pass
+
+@bot.command(name="sortear")
+async def cmd_sortear(ctx):
+    if not is_equipe(ctx):
+        await ctx.send("So a equipe pode usar!", delete_after=5)
+        return
+    for sid, s in list(sorteios_ativos.items()):
+        if s["canal_id"] == ctx.channel.id:
+            s["segundos"] = 1
+            await ctx.send("Sorteando agora... 🎉", delete_after=5)
+            return
+    await ctx.send("Nenhum sorteio ativo aqui!", delete_after=5)
+
+@bot.command(name="reroll")
+async def cmd_reroll(ctx):
+    if not is_equipe(ctx):
+        await ctx.send("So a equipe pode usar!", delete_after=5)
+        return
+    await ctx.send("Usa assim: `!sorteio 1m 1 Premio` pra fazer um novo sorteio rapido!", delete_after=10)
 
 @bot.command(name="pago")
 async def cmd_pago(ctx):
@@ -371,11 +460,7 @@ class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
     async def on_submit(self, interaction: discord.Interaction):
         guild = interaction.guild
         categoria_pag = bot.get_channel(ID_CATEGORIA_PAGAMENTO)
-        overwrites = {
-            guild.default_role: discord.PermissionOverwrite(read_messages=False),
-            interaction.user: discord.PermissionOverwrite(read_messages=True, send_messages=True),
-            guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True)
-        }
+        overwrites = {guild.default_role: discord.PermissionOverwrite(read_messages=False), interaction.user: discord.PermissionOverwrite(read_messages=True, send_messages=True), guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True)}
         cargo_atendente = guild.get_role(ID_ATENDENTE)
         if cargo_atendente:
             overwrites[cargo_atendente] = discord.PermissionOverwrite(read_messages=True, send_messages=True)
@@ -497,5 +582,6 @@ async def on_ready():
     bot.add_view(ViewCalcPluss())
     bot.add_view(ViewAtendimento())
     bot.add_view(ViewTicketControles())
+    bot.add_view(ViewSorteio())
 
 bot.run(TOKEN)
