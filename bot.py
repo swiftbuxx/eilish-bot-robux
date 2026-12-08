@@ -28,6 +28,7 @@ ID_REGRAS = 1579181913690607709
 ID_TERMOS = 1576338560246620181
 ID_VERIFICACAO = 1579954212673159200
 ID_SORTEIO = 1579952146613407773
+ID_PAINEL_SORTEIO = 1579960079166345378
 ID_COMPRE = 1577758207185522698
 ID_CALC = 1577757952398331985
 ID_ATENDIMENTO = 1577758128626208869
@@ -163,7 +164,7 @@ async def on_guild_channel_create(channel):
         except:
             pass
         return
-    if channel.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA, ID_REGRAS, ID_ENTRADA, ID_VERIFICACAO, ID_TERMOS, ID_SORTEIO]:
+    if channel.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA, ID_REGRAS, ID_ENTRADA, ID_VERIFICACAO, ID_TERMOS, ID_SORTEIO, ID_PAINEL_SORTEIO]:
         return
     if channel.name.startswith("ticket-"):
         return
@@ -174,7 +175,7 @@ async def on_guild_channel_create(channel):
     except:
         pass
 
-# ===== SORTEIO POR PAINEL - SEMPRE VAI PRO CANAL DE SORTEIO =====
+# ===== SORTEIO - PAINEL NO TESTE / SORTEIO NO CANAL DE SORTEIO =====
 def parse_tempo_sorteio(texto):
     texto = texto.lower().strip().replace(" ", "")
     if texto.isdigit():
@@ -197,6 +198,14 @@ class ViewSorteio(discord.ui.View):
         if not s:
             await interaction.response.send_message("Esse sorteio já acabou!", ephemeral=True)
             return
+        cargo_membro = discord.utils.get(interaction.guild.roles, name="Membro")
+        cargo_verificado = interaction.guild.get_role(ID_CARGO_VERIFICADO)
+        if cargo_membro and cargo_membro not in interaction.user.roles:
+            await interaction.response.send_message("Você precisa aceitar as regras em #regras para participar!", ephemeral=True)
+            return
+        if cargo_verificado and cargo_verificado not in interaction.user.roles:
+            await interaction.response.send_message("Você precisa se verificar para participar! Vai no canal de verificação.", ephemeral=True)
+            return
         if interaction.user.id in s["participantes"]:
             s["participantes"].remove(interaction.user.id)
             await interaction.response.send_message("Você saiu do sorteio!", ephemeral=True)
@@ -209,6 +218,21 @@ class ViewSorteio(discord.ui.View):
             await interaction.message.edit(embed=embed)
         except:
             pass
+    @discord.ui.button(label="Ver Participantes", style=discord.ButtonStyle.secondary, custom_id="btn_sorteio_ver_participantes")
+    async def ver_participantes(self, interaction: discord.Interaction, button: discord.ui.Button):
+        s = sorteios_ativos.get(self.sorteio_id)
+        if not s:
+            await interaction.response.send_message("Esse sorteio já acabou!", ephemeral=True)
+            return
+        if discord.utils.get(interaction.user.roles, id=ID_ATENDENTE) is None and not interaction.user.guild_permissions.administrator:
+            await interaction.response.send_message(f"Tem **{len(s['participantes'])}** pessoas participando! Boa sorte!", ephemeral=True)
+            return
+        if not s["participantes"]:
+            await interaction.response.send_message("Ninguém entrou ainda!", ephemeral=True)
+            return
+        lista = "\n".join([f"{i+1}. <@{uid}> (`{uid}`)" for i, uid in enumerate(s["participantes"])])
+        embed = discord.Embed(title="PARTICIPANTES | SD MARKET", description=f"✦ Sorteio: **{s['premio']}**\n\n➤ **Total:** {len(s['participantes'])} participantes\n\n{lista}\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
 async def finalizar_sorteio(canal, msg_id, sorteio_id):
     s = sorteios_ativos.get(sorteio_id)
@@ -256,7 +280,7 @@ class ModalCriarSorteio(discord.ui.Modal, title="Criar Sorteio - SD MARKET"):
         if not canal_sorteio:
             await interaction.response.send_message("Canal de sorteio não encontrado!", ephemeral=True)
             return
-        embed = discord.Embed(title="SORTEIO | SD MARKET", description=f"✦ Novo sorteio na área!\n\n➤ **Prêmio:** {premio}\n➤ **Ganhadores:** {qtd_ganhadores}\n➤ **Termina em:** {tempo_txt}\n\n──── ✦\nClique no botão **Participar** para entrar!\n\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
+        embed = discord.Embed(title="SORTEIO | SD MARKET", description=f"✦ Novo sorteio na área!\n\n➤ **Prêmio:** {premio}\n➤ **Ganhadores:** {qtd_ganhadores}\n➤ **Termina em:** {tempo_txt}\n\n──── ✦\n**Requisitos para participar:**\n➤ Aceitar as regras\n➤ Estar verificado\n➤ Estar no servidor\n\n──── ✦\nClique no botão **Participar** para entrar!\nClique em **Ver Participantes** para ver quantos já entraram.\n\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
         embed.set_footer(text=f"SD MARKET • 0 participantes • Termina em {tempo_txt}")
         msg = await canal_sorteio.send(embed=embed, view=ViewSorteio(sorteio_id))
         sorteios_ativos[sorteio_id]["msg_id"] = msg.id
@@ -280,13 +304,13 @@ async def cmd_painelsorteio(ctx):
     if not is_equipe(ctx):
         await ctx.send("Só a equipe pode usar!", delete_after=5)
         return
-    canal_sorteio = bot.get_channel(ID_SORTEIO)
-    if not canal_sorteio:
-        await ctx.send("Canal de sorteio não encontrado!", delete_after=5)
+    canal_painel = bot.get_channel(ID_PAINEL_SORTEIO)
+    if not canal_painel:
+        await ctx.send("Canal do painel não encontrado! Confere o ID_PAINEL_SORTEIO", delete_after=5)
         return
-    embed = discord.Embed(title="SORTEIOS | SD MARKET", description="✦ Olá! Bem-vindo(a) aos sorteios da SD MARKET!\nÉ um prazer ter você por aqui!\n\n➤ Participe para concorrer a Robux!\n➤ Fique de olho nos sorteios ativos.\n\n**Para a equipe:**\n➤ Clique em **Criar Sorteio**\n➤ Preencha: Robux, Dias e Ganhadores\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
-    await canal_sorteio.send(embed=embed, view=ViewPainelSorteio())
-    await ctx.send(f"Painel de sorteio enviado para {canal_sorteio.mention}!", delete_after=5)
+    embed = discord.Embed(title="SORTEIOS | SD MARKET", description="✦ Olá! Bem-vindo(a) aos sorteios da SD MARKET!\nÉ um prazer ter você por aqui!\n\n➤ Participe para concorrer a Robux!\n➤ Fique de olho nos sorteios ativos.\n\n──── ✦\n**Requisitos para participar:**\n➤ Aceitar as regras em #regras\n➤ Estar verificado\n➤ Estar no servidor durante o sorteio\n\n**Para a equipe:**\n➤ Clique em **Criar Sorteio**\n➤ Preencha: Robux, Dias e Ganhadores\n➤ O sorteio vai aparecer automaticamente no canal de sorteio\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
+    await canal_painel.send(embed=embed, view=ViewPainelSorteio())
+    await ctx.send(f"Painel de sorteio enviado para {canal_painel.mention}!", delete_after=5)
 
 @bot.command(name="sortear")
 async def cmd_sortear(ctx):
@@ -340,7 +364,6 @@ async def cmd_clear(ctx, qtd: int = 10):
 async def cmd_limpar(ctx, qtd: int = 10):
     await cmd_clear(ctx, qtd)
 
-# 1. !pix - COM NOME E BANCO
 @bot.command(name="pix")
 async def cmd_pix(ctx, membro: discord.Member = None, *, chave_pix=None):
     try: await ctx.message.delete()
@@ -357,7 +380,6 @@ async def cmd_pix(ctx, membro: discord.Member = None, *, chave_pix=None):
     embed.set_footer(text="SD MARKET • Aguarde a confirmação do atendente")
     await ctx.send(embed=embed)
 
-# 2. !pago
 @bot.command(name="pago")
 async def cmd_pago(ctx):
     try: await ctx.message.delete()
@@ -374,7 +396,6 @@ async def cmd_pago(ctx):
 async def cmd_pagamento(ctx):
     await cmd_pago(ctx)
 
-# 3. !entregue
 @bot.command(name="entregue")
 async def cmd_entregue(ctx, membro: discord.Member = None, quantidade: str = None, valor: str = None, pedido_id: str = None):
     try: await ctx.message.delete()
@@ -425,7 +446,6 @@ async def cmd_entregar(ctx, membro: discord.Member = None, quantidade: str = Non
 async def cmd_entreguei(ctx, membro: discord.Member = None, quantidade: str = None, valor: str = None, pedido_id: str = None):
     await cmd_entregue(ctx, membro, quantidade, valor, pedido_id)
 
-# 4. !fechar - RESUMO SÓ SE NÃO COMPROU
 @bot.command(name="fechar")
 async def cmd_fechar(ctx, *, motivo: str = None):
     try: await ctx.message.delete()
