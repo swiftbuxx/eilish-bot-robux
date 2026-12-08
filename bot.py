@@ -25,7 +25,9 @@ intents = discord.Intents.all()
 bot = commands.Bot(command_prefix="!", intents=intents)
 
 ID_REGRAS = 1579181913690607709
+ID_TERMOS = 1576338560246620181
 ID_VERIFICACAO = 1579954212673159200
+ID_SORTEIO = 1579952146613407773
 ID_COMPRE = 1577758207185522698
 ID_CALC = 1577757952398331985
 ID_ATENDIMENTO = 1577758128626208869
@@ -161,7 +163,7 @@ async def on_guild_channel_create(channel):
         except:
             pass
         return
-    if channel.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA, ID_REGRAS, ID_ENTRADA, ID_VERIFICACAO]:
+    if channel.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA, ID_REGRAS, ID_ENTRADA, ID_VERIFICACAO, ID_TERMOS, ID_SORTEIO]:
         return
     if channel.name.startswith("ticket-"):
         return
@@ -172,7 +174,7 @@ async def on_guild_channel_create(channel):
     except:
         pass
 
-# ===== SORTEIO POR PAINEL =====
+# ===== SORTEIO POR PAINEL - SEMPRE VAI PRO CANAL DE SORTEIO =====
 def parse_tempo_sorteio(texto):
     texto = texto.lower().strip().replace(" ", "")
     if texto.isdigit():
@@ -249,13 +251,17 @@ class ModalCriarSorteio(discord.ui.Modal, title="Criar Sorteio - SD MARKET"):
             return
         premio = f"{qtd_robux} Robux"
         sorteio_id = str(interaction.id)
-        sorteios_ativos[sorteio_id] = {"premio": premio, "qtd_vencedores": qtd_ganhadores, "participantes": [], "segundos": segundos, "tempo_txt": tempo_txt, "canal_id": interaction.channel.id, "autor": interaction.user.id}
+        sorteios_ativos[sorteio_id] = {"premio": premio, "qtd_vencedores": qtd_ganhadores, "participantes": [], "segundos": segundos, "tempo_txt": tempo_txt, "canal_id": ID_SORTEIO, "autor": interaction.user.id}
+        canal_sorteio = bot.get_channel(ID_SORTEIO)
+        if not canal_sorteio:
+            await interaction.response.send_message("Canal de sorteio não encontrado!", ephemeral=True)
+            return
         embed = discord.Embed(title="SORTEIO | SD MARKET", description=f"✦ Novo sorteio na área!\n\n➤ **Prêmio:** {premio}\n➤ **Ganhadores:** {qtd_ganhadores}\n➤ **Termina em:** {tempo_txt}\n\n──── ✦\nClique no botão **Participar** para entrar!\n\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
         embed.set_footer(text=f"SD MARKET • 0 participantes • Termina em {tempo_txt}")
-        msg = await interaction.channel.send(embed=embed, view=ViewSorteio(sorteio_id))
+        msg = await canal_sorteio.send(embed=embed, view=ViewSorteio(sorteio_id))
         sorteios_ativos[sorteio_id]["msg_id"] = msg.id
-        bot.loop.create_task(finalizar_sorteio(interaction.channel, msg.id, sorteio_id))
-        await interaction.response.send_message(f"Sorteio criado! Prêmio: **{premio}** por **{tempo_txt}**", ephemeral=True)
+        bot.loop.create_task(finalizar_sorteio(canal_sorteio, msg.id, sorteio_id))
+        await interaction.response.send_message(f"Sorteio criado no {canal_sorteio.mention}! Prêmio: **{premio}** por **{tempo_txt}**", ephemeral=True)
 
 class ViewPainelSorteio(discord.ui.View):
     def __init__(self):
@@ -274,8 +280,13 @@ async def cmd_painelsorteio(ctx):
     if not is_equipe(ctx):
         await ctx.send("Só a equipe pode usar!", delete_after=5)
         return
+    canal_sorteio = bot.get_channel(ID_SORTEIO)
+    if not canal_sorteio:
+        await ctx.send("Canal de sorteio não encontrado!", delete_after=5)
+        return
     embed = discord.Embed(title="SORTEIOS | SD MARKET", description="✦ Olá! Bem-vindo(a) aos sorteios da SD MARKET!\nÉ um prazer ter você por aqui!\n\n➤ Participe para concorrer a Robux!\n➤ Fique de olho nos sorteios ativos.\n\n**Para a equipe:**\n➤ Clique em **Criar Sorteio**\n➤ Preencha: Robux, Dias e Ganhadores\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
-    await ctx.send(embed=embed, view=ViewPainelSorteio())
+    await canal_sorteio.send(embed=embed, view=ViewPainelSorteio())
+    await ctx.send(f"Painel de sorteio enviado para {canal_sorteio.mention}!", delete_after=5)
 
 @bot.command(name="sortear")
 async def cmd_sortear(ctx):
@@ -285,11 +296,11 @@ async def cmd_sortear(ctx):
         await ctx.send("Só a equipe pode usar!", delete_after=5)
         return
     for sid, s in list(sorteios_ativos.items()):
-        if s["canal_id"] == ctx.channel.id:
+        if s["canal_id"] == ID_SORTEIO:
             s["segundos"] = 1
             await ctx.send("Sorteando agora...", delete_after=5)
             return
-    await ctx.send("Nenhum sorteio ativo aqui!", delete_after=5)
+    await ctx.send("Nenhum sorteio ativo!", delete_after=5)
 
 # ===== FUNÇÕES TICKET =====
 async def mover_para_entrega(channel):
@@ -329,7 +340,7 @@ async def cmd_clear(ctx, qtd: int = 10):
 async def cmd_limpar(ctx, qtd: int = 10):
     await cmd_clear(ctx, qtd)
 
-# 1. !pix
+# 1. !pix - COM NOME E BANCO
 @bot.command(name="pix")
 async def cmd_pix(ctx, membro: discord.Member = None, *, chave_pix=None):
     try: await ctx.message.delete()
@@ -342,7 +353,7 @@ async def cmd_pix(ctx, membro: discord.Member = None, *, chave_pix=None):
         return
     if chave_pix is None:
         chave_pix = CHAVE_PIX_PADRAO
-    embed = discord.Embed(title="PAGAMENTO VIA PIX | SD MARKET", description=f"✦ Olá {membro.mention}!\n\n➤ Segue a chave PIX para pagamento:\n\n**Chave PIX:**\n`{chave_pix}`\n\n➤ Faz o pagamento e manda o comprovante aqui no ticket!\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
+    embed = discord.Embed(title="PAGAMENTO VIA PIX | SD MARKET", description=f"✦ Olá {membro.mention}!\n\n➤ Segue os dados para pagamento via PIX:\n\n**Nome:**\nMarcos Vinicio\n\n**Banco:**\nMercado Pago\n\n**Chave PIX:**\n`{chave_pix}`\n\n➤ Faz o pagamento e manda o comprovante aqui no ticket!\n➤ Depois de pagar, aguarde a confirmação de um atendente.\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
     embed.set_footer(text="SD MARKET • Aguarde a confirmação do atendente")
     await ctx.send(embed=embed)
 
@@ -478,7 +489,7 @@ async def cmd_trancar(ctx):
     for canal in guild.channels:
         if canal.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA]:
             continue
-        if canal.id in [ID_REGRAS, ID_ENTRADA, ID_VERIFICACAO]:
+        if canal.id in [ID_REGRAS, ID_ENTRADA, ID_VERIFICACAO, ID_TERMOS, ID_SORTEIO]:
             try:
                 await canal.set_permissions(guild.default_role, read_messages=True, send_messages=False)
                 await canal.set_permissions(cargo_membro, read_messages=True, send_messages=False)
@@ -575,12 +586,17 @@ async def setup(ctx):
             except: pass
         e1 = discord.Embed(title="REGRAS OFICIAIS | SD MARKET", description="✦ Seja bem-vindo(a) à **SD MARKET**.\n\n➤ Para garantir um ambiente seguro e organizado, leia as regras abaixo.\n➤ Ficar no servidor significa que você concorda com elas.\n\n──── ✦\n**1. Respeito**\n➤ Proibido racismo, homofobia, xenofobia, discurso de ódio ou qualquer desrespeito.\n\n**2. Privacidade**\n➤ Proibido divulgar dados pessoais de alguém. Pode dar banimento imediato.\n\n**3. Conteúdo Impróprio**\n➤ Proibido conteúdo sexual ou impróprio em qualquer canal, nome ou foto.\n\n**4. Uso dos Canais**\n➤ Use cada canal para o que ele serve. Proibido spam e flood.\n\n**5. Divulgação**\n➤ Proibido divulgar outras lojas ou servidores sem autorização.\n\n**6. Compras**\n➤ Toda compra segue os Termos de Compra da loja.\n\n**7. Regras do Discord**\n➤ Respeite os Termos do Discord. Idade mínima: 13 anos no Brasil.\n\n**8. Punições**\n➤ Quem descumprir pode levar advertência, mute, kick ou ban.\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
         e1.set_image(url=LINK_FOTO_REGRAS)
-        e2 = discord.Embed(title="TERMOS DE COMPRA | SD MARKET", description="✦ Ao fazer um pedido, você concorda com as condições abaixo.\n\n➤ **1. Pagamento:** A entrega só começa depois que o pagamento for confirmado.\n➤ **2. Reembolso:** Só em caso de não entrega por culpa da loja. Em até 48h.\n➤ **3. Prazo de Entrega:** Até 72 horas após a confirmação.\n➤ **4. Depois da Entrega:** Depois de entregue, o produto é responsabilidade do cliente.\n➤ **5. Menores de Idade:** Se for menor, precisa ter autorização dos responsáveis.\n➤ **6. Informações Corretas:** Confira seu nick antes de enviar.\n➤ **7. Ticket Abandonado:** Ticket sem resposta por 48h pode ser fechado.\n➤ **8. Robux Pendente:** Robux por Gamepass pode ficar pendente 3 a 7 dias na Roblox.\n➤ **9. Fraude:** Fraude ou chargeback pode dar banimento.\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
         e3 = discord.Embed(title="RESPONSABILIDADES | SD MARKET", description="✦ Responsabilidades da loja e do cliente.\n\n➤ **Da loja:** Entregar em até 72h e dar suporte nos tickets.\n➤ **Do cliente:** Conferir o pedido antes de pagar e passar as infos corretas.\n\n**Reembolso e Cancelamento:**\n➤ Depois de entregue, não tem reembolso por arrependimento.\n➤ Cancelamento só antes da entrega começar.\n\nA SD MARKET é uma loja independente, sem vínculo oficial com a Roblox Corporation.\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
         e3.set_footer(text="SD MARKET - Transparência, segurança e compromisso em cada negociação.")
         await canal_regras.send(embed=e1)
-        await canal_regras.send(embed=e2)
         await canal_regras.send(embed=e3, view=ViewRegras())
+    canal_termos = bot.get_channel(ID_TERMOS)
+    if canal_termos:
+        async for m in canal_termos.history(limit=20):
+            try: await m.delete()
+            except: pass
+        e2 = discord.Embed(title="TERMOS DE COMPRA | SD MARKET", description="✦ Ao fazer um pedido, você concorda com as condições abaixo.\n\n➤ **1. Pagamento:** A entrega só começa depois que o pagamento for confirmado.\n➤ **2. Reembolso:** Só em caso de não entrega por culpa da loja. Em até 48h.\n➤ **3. Prazo de Entrega:** Até 72 horas após a confirmação.\n➤ **4. Depois da Entrega:** Depois de entregue, o produto é responsabilidade do cliente.\n➤ **5. Menores de Idade:** Se for menor, precisa ter autorização dos responsáveis.\n➤ **6. Informações Corretas:** Confira seu nick antes de enviar.\n➤ **7. Ticket Abandonado:** Ticket sem resposta por 48h pode ser fechado.\n➤ **8. Robux Pendente:** Robux por Gamepass pode ficar pendente 3 a 7 dias na Roblox.\n➤ **9. Fraude:** Fraude ou chargeback pode dar banimento.\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
+        await canal_termos.send(embed=e2)
     canal_verificacao = bot.get_channel(ID_VERIFICACAO)
     if canal_verificacao:
         async for m in canal_verificacao.history(limit=20):
