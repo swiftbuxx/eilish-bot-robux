@@ -42,6 +42,18 @@ LINK_BANNER_ENTRADA = "https://cdn.discordapp.com/attachments/157775812862620886
 LINK_BANNER_CALC = "https://cdn.discordapp.com/attachments/1388009484059672640/1579279870784053278/ROBUX_em_Cromado_Luminoso.png"
 LINK_FOTO_REGRAS = "https://cdn.discordapp.com/attachments/1573223104996581477/1579953878454239386/IMG_2364.jpg?ex=6b19b636&is=6b1864b6&hm=986ab0ce74d15e47ef2eca696bdc627eddc93a095f65077d338dfb8c11798fe2"
 CHAVE_PIX_PADRAO = "2bfc7241-5699-438c-9de5-81f3b931171e"
+QR_CODE_URL = "https://i.imgur.com/QRCODE.png"
+
+EMOJI_TICKET = "<:ticket:1580417366867845321>"
+N1 = "<:1saint:1580404538697981952>"
+N2 = "<:2saint:1580416314411851867>"
+N3 = "<:3saint:1580416367482638386>"
+N4 = "<:4saint:1580416422750982255>"
+N5 = "<:5saint:1580416529873510542>"
+N6 = "<:6saint:1580416572630237274>"
+N7 = "<:7saint:1580416614321496064>"
+N8 = "<:8saint:1580416657732673628>"
+N9 = "<:9saint:1580416696634839150>"
 
 TABELA_GAMEPASS = {100: 5.50, 200: 10.00, 300: 14.50, 400: 19.00, 500: 23.50, 600: 28.00, 700: 32.50, 800: 37.00, 900: 41.50, 1000: 46.00}
 TABELA_SEM_TAXA = {100: 4.49, 200: 7.98, 300: 11.47, 400: 14.96, 500: 18.45, 600: 21.94, 700: 25.43, 800: 28.92, 900: 32.41, 1000: 35.90}
@@ -49,6 +61,28 @@ TABELA_PLUS = {100: 5.90, 200: 11.90, 300: 16.90, 400: 21.90, 500: 26.90, 600: 3
 
 info_ticket = {}
 sorteios_ativos = {}
+
+async def enviar_para_entrega(nick, qtd_robux, valor_pago, usou_desconto, via, link_print, cliente_mention=""):
+    canal = bot.get_channel(ID_ATENDIMENTO)
+    if not canal:
+        return
+    desconto_texto = "✅ SIM - Usou desconto" if usou_desconto else "❌ NÃO - Sem desconto"
+    via = (via or "").upper().strip()
+    if via == "PASS" or "GAME" in via:
+        via_texto = "🎟️ Via PASS - Game Pass"
+    elif "PLUSS" in via or "PLUS" in via:
+        via_texto = "🅿️ Via PLUSS"
+    else:
+        via_texto = f"❓ Via: {via}"
+    embed = discord.Embed(title="📦 Robux Pendente para Entrega", description="✦ Tem um pedido novo pra entregar!", color=PRETO)
+    embed.add_field(name="👤 Nick do Cliente", value=f"**{nick}** {cliente_mention}", inline=False)
+    embed.add_field(name="🪙 Robux para Entregar", value=f"**{qtd_robux}**", inline=True)
+    embed.add_field(name="💰 Valor Pago", value=f"**R$ {valor_pago}**", inline=True)
+    embed.add_field(name="🎟️ Método", value=via_texto, inline=False)
+    embed.add_field(name="🏷️ Desconto", value=desconto_texto, inline=False)
+    embed.add_field(name="🧾 Comprovante / Print", value=f"[Clique aqui para ver o print]({link_print})" if link_print and link_print.startswith("http") else f"{link_print}", inline=False)
+    embed.set_footer(text="SD MARKET • Aguardando entrega")
+    await canal.send(f"<@&{ID_ATENDENTE}> 🔔 **Tem entrega pendente!**", embed=embed)
 
 # ===== CALCULADORA =====
 class ModalGamePass(discord.ui.Modal, title="Robux por Game Pass"):
@@ -94,7 +128,7 @@ async def calculadora(ctx):
     e1.set_image(url=LINK_BANNER_CALC)
     await ctx.send(embed=e1, view=ViewCalcUnificada())
 
-# ===== REGRAS / VERIFICAÇÃO =====
+# ===== REGRAS =====
 class ViewRegras(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -107,26 +141,49 @@ class ViewRegras(discord.ui.View):
             await interaction.response.send_message("Você já aceitou!", ephemeral=True)
             return
         await interaction.user.add_roles(cargo)
-        await interaction.response.send_message("Regras aceitas! Acesso liberado!", ephemeral=True)
+        await interaction.response.send_message("✅ Regras aceitas! Agora vai em #verificação e clica em **Verifique-se** para liberar tudo!", ephemeral=True)
 
-class ViewVerificacao(discord.ui.View):
+# ===== VERIFICAÇÃO ESTILO ZEND - SÓ LIBERA SE TIVER ACEITADO AS REGRAS =====
+class ViewVerificacaoZend(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-    @discord.ui.button(label="Verificar", style=discord.ButtonStyle.secondary, custom_id="btn_verificar_direto")
-    async def verificar_direto(self, interaction: discord.Interaction, button: discord.ui.Button):
+    @discord.ui.button(label="Verifique-se", style=discord.ButtonStyle.primary, emoji="🔒", custom_id="btn_verifique_se_zend_novo")
+    async def verifique_se(self, interaction: discord.Interaction, button: discord.ui.Button):
         cargo_verificado = interaction.guild.get_role(ID_CARGO_VERIFICADO)
         cargo_membro = discord.utils.get(interaction.guild.roles, name="Membro")
         if cargo_verificado and cargo_verificado in interaction.user.roles:
             await interaction.response.send_message("Você já está verificado!", ephemeral=True)
+            return
+        # TRAVA: só libera se já tiver aceitado as regras
+        if not cargo_membro or cargo_membro not in interaction.user.roles:
+            await interaction.response.send_message("❌ Você precisa aceitar as regras primeiro!\n\nVai em <#" + str(ID_REGRAS) + "> e clica em **Li e Aceito as Regras** antes de se verificar.", ephemeral=True)
             return
         try:
             if cargo_verificado:
                 await interaction.user.add_roles(cargo_verificado)
             if cargo_membro:
                 await interaction.user.add_roles(cargo_membro)
-            await interaction.response.send_message("✦ Parabéns! Você foi verificado na SD MARKET! Acesso liberado!", ephemeral=True)
+            await interaction.response.send_message("✅ Você foi verificado com sucesso!\n\n**Cargo atribuído:** Verificado\nAgora você liberou os outros canais: comprar, calculadora, sorteio e tudo!", ephemeral=True)
         except:
             await interaction.response.send_message("Não consegui te dar o cargo, chama um ADM!", ephemeral=True)
+
+@bot.command(name="verificacao")
+async def cmd_verificacao(ctx):
+    try: await ctx.message.delete()
+    except: pass
+    if not ctx.author.guild_permissions.administrator:
+        await ctx.send("Só ADM!", delete_after=5)
+        return
+    canal = bot.get_channel(ID_VERIFICACAO)
+    if not canal:
+        await ctx.send("Canal de verificação não encontrado!", delete_after=5)
+        return
+    async for m in canal.history(limit=20):
+        try: await m.delete()
+        except: pass
+    e_ver = discord.Embed(title="🔒 — autenticação | SD MARKET", description="✦ Realize sua verificação para não perder o acesso e continuar comprando!\n\n➤ Clique no botão **Verifique-se** abaixo\n➤ Você ganha o cargo **Verificado** na hora\n➤ Sem site, sem pedir email, sem pedir nada\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
+    await canal.send(embed=e_ver, view=ViewVerificacaoZend())
+    await ctx.send(f"Painel de verificação enviado para {canal.mention}!", delete_after=5)
 
 @bot.event
 async def on_message(message):
@@ -153,6 +210,7 @@ async def on_member_join(member):
 async def on_guild_channel_create(channel):
     guild = channel.guild
     cargo_membro = discord.utils.get(guild.roles, name="Membro")
+    cargo_verificado = guild.get_role(ID_CARGO_VERIFICADO)
     if not cargo_membro:
         return
     if isinstance(channel, discord.CategoryChannel):
@@ -160,6 +218,8 @@ async def on_guild_channel_create(channel):
             return
         try:
             await channel.set_permissions(guild.default_role, read_messages=False)
+            if cargo_verificado:
+                await channel.set_permissions(cargo_verificado, read_messages=True)
             await channel.set_permissions(cargo_membro, read_messages=True)
         except:
             pass
@@ -171,11 +231,14 @@ async def on_guild_channel_create(channel):
     try:
         await channel.edit(sync_permissions=False)
         await channel.set_permissions(guild.default_role, read_messages=False)
-        await channel.set_permissions(cargo_membro, read_messages=True, send_messages=True)
+        # Só quem tem Verificado vê os canais normais
+        if cargo_verificado:
+            await channel.set_permissions(cargo_verificado, read_messages=True, send_messages=True)
+        await channel.set_permissions(cargo_membro, read_messages=False)
     except:
         pass
 
-# ===== SORTEIO - PAINEL NO TESTE / SORTEIO NO CANAL DE SORTEIO =====
+# ===== SORTEIO =====
 def parse_tempo_sorteio(texto):
     texto = texto.lower().strip().replace(" ", "")
     if texto.isdigit():
@@ -344,6 +407,17 @@ async def mover_para_entrega(channel):
     embed = discord.Embed(title="PAGAMENTO CONFIRMADO | SD MARKET", description="✦ Pagamento confirmado com sucesso!\n\n➤ Aguarde que um moderador irá pagar os seus Robux.\n➤ Não se preocupe, já estamos cuidando do seu pedido!\n➤ Assim que for pago, avisamos aqui mesmo no ticket.\n\n──── ✦\n**Prazo de entrega:** até 72 horas\n\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
     embed.set_footer(text="SD MARKET • Pagamento Confirmado")
     await channel.send(embed=embed)
+    dados = info_ticket.get(channel.id, {})
+    if dados:
+        await enviar_para_entrega(
+            nick=dados.get("nick", "Não informado"),
+            qtd_robux=dados.get("quantidade", "Não informado"),
+            valor_pago=dados.get("valor", "A confirmar"),
+            usou_desconto=dados.get("desconto", False),
+            via=dados.get("metodo", "Não informado"),
+            link_print=dados.get("print_link", "Sem print - confirmar no ticket"),
+            cliente_mention=dados.get("cliente_mention", "")
+        )
 
 def is_equipe(ctx):
     return discord.utils.get(ctx.author.roles, id=ID_ATENDENTE) is not None or ctx.author.guild_permissions.administrator or ctx.author.guild_permissions.manage_channels
@@ -498,20 +572,27 @@ async def cmd_trancar(ctx):
     cargo_membro = discord.utils.get(guild.roles, name="Membro")
     if not cargo_membro:
         cargo_membro = await guild.create_role(name="Membro")
+    cargo_verificado = guild.get_role(ID_CARGO_VERIFICADO)
+    # Canais que todo mundo vê mesmo sem verificar
+    canais_livres = [ID_REGRAS, ID_ENTRADA, ID_VERIFICACAO, ID_TERMOS, ID_SORTEIO]
     for categoria in guild.categories:
         if categoria.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA]:
             continue
         try:
             await categoria.set_permissions(guild.default_role, read_messages=False)
-            await categoria.set_permissions(cargo_membro, read_messages=True)
+            if cargo_verificado:
+                await categoria.set_permissions(cargo_verificado, read_messages=True)
+            await categoria.set_permissions(cargo_membro, read_messages=False)
         except:
             pass
     for canal in guild.channels:
         if canal.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA]:
             continue
-        if canal.id in [ID_REGRAS, ID_ENTRADA, ID_VERIFICACAO, ID_TERMOS, ID_SORTEIO]:
+        if canal.id in canais_livres:
             try:
                 await canal.set_permissions(guild.default_role, read_messages=True, send_messages=False)
+                if cargo_verificado:
+                    await canal.set_permissions(cargo_verificado, read_messages=True, send_messages=False)
                 await canal.set_permissions(cargo_membro, read_messages=True, send_messages=False)
             except:
                 pass
@@ -520,10 +601,12 @@ async def cmd_trancar(ctx):
             if isinstance(canal, discord.TextChannel):
                 await canal.edit(sync_permissions=False)
             await canal.set_permissions(guild.default_role, read_messages=False)
-            await canal.set_permissions(cargo_membro, read_messages=True, send_messages=True)
+            if cargo_verificado:
+                await canal.set_permissions(cargo_verificado, read_messages=True, send_messages=True)
+            await canal.set_permissions(cargo_membro, read_messages=False)
         except:
             pass
-    await ctx.send("Pronto! Agora quem entrar só vê #regras e #entrada até aceitar!")
+    await ctx.send("Pronto! Agora quem não verificou só vê #regras e #verificação!")
 
 class ViewAtendimento(discord.ui.View):
     def __init__(self):
@@ -554,18 +637,20 @@ class ViewAtendimento(discord.ui.View):
 class ViewPainelCompra(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-    @discord.ui.button(label="Abrir Ticket", style=discord.ButtonStyle.secondary, custom_id="btn_abrir_ticket")
+    @discord.ui.button(label="Abrir Ticket", style=discord.ButtonStyle.secondary, emoji=EMOJI_TICKET, custom_id="btn_abrir_ticket")
     async def abrir(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(ModalTicket())
 
 class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
     nick = discord.ui.TextInput(label="Seu Nick no Roblox", placeholder="Ex: user123", required=True)
     quantidade = discord.ui.TextInput(label="Quantidade", placeholder="Ex: 199 Robux", required=True)
-    metodo = discord.ui.TextInput(label="Método", placeholder="Ex: Game pass", required=True)
+    metodo = discord.ui.TextInput(label="Método - Pass ou Pluss?", placeholder="Ex: Game pass ou Pluss", required=True)
+    desconto = discord.ui.TextInput(label="Usou desconto? SIM ou NÃO", placeholder="SIM ou NÃO", required=False, max_length=3)
+    valor = discord.ui.TextInput(label="Valor que vai pagar R$", placeholder="Ex: 10.00", required=False, max_length=10)
     async def on_submit(self, interaction: discord.Interaction):
         guild = interaction.guild
         categoria_pag = bot.get_channel(ID_CATEGORIA_PAGAMENTO)
-        overwrites = {guild.default_role: discord.PermissionOverwrite(read_messages=False), interaction.user: discord.PermissionOverwrite(read_messages=True, send_messages=True), guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True)}
+        overwrites = {guild.default_role: discord.PermissionOverwrite(read_messages=False), interaction.user: discord.PermissionOverwrite(read_messages=True, send_messages=False), guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True)}
         cargo_atendente = guild.get_role(ID_ATENDENTE)
         if cargo_atendente:
             overwrites[cargo_atendente] = discord.PermissionOverwrite(read_messages=True, send_messages=True)
@@ -574,13 +659,37 @@ class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
         if not nome_canal:
             nome_canal = interaction.user.name
         canal = await guild.create_text_channel(f"ticket-{nome_canal}", category=categoria_pag, overwrites=overwrites)
-        info_ticket[canal.id] = {"cliente": f"{interaction.user.mention} ({self.nick.value})", "pedido": f"Nick: {self.nick.value} | Qtd: {self.quantidade.value} | Método: {self.metodo.value}"}
-        embed_ticket = discord.Embed(title="NOVO PEDIDO | SD MARKET", description=f"✦ Olá {interaction.user.mention}! Obrigado por comprar na SD MARKET.\n\n➤ Aguarde um atendente, já já te atendemos!\n\n──── ✦\n**Cliente:** {interaction.user.mention}\n**Nick:** {self.nick.value}\n\n**Pedido:**\n➤ Nick: {self.nick.value}\n➤ Qtd: {self.quantidade.value}\n➤ Método: {self.metodo.value}\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
+        usou_desconto = (self.desconto.value or "").upper().strip() == "SIM"
+        info_ticket[canal.id] = {
+            "cliente": f"{interaction.user.mention} ({self.nick.value})",
+            "cliente_mention": interaction.user.mention,
+            "nick": self.nick.value,
+            "quantidade": self.quantidade.value,
+            "metodo": self.metodo.value,
+            "desconto": usou_desconto,
+            "valor": self.valor.value or "A confirmar",
+            "print_link": "Sem print - confirmar no ticket",
+            "pedido": f"Nick: {self.nick.value} | Qtd: {self.quantidade.value} | Método: {self.metodo.value} | Desconto: {'SIM' if usou_desconto else 'NÃO'} | Valor: R$ {self.valor.value or 'A confirmar'}"
+        }
+        embed_ticket = discord.Embed(title="NOVO PEDIDO | SD MARKET", description=f"✦ Olá {interaction.user.mention}! Obrigado por comprar na SD MARKET.\n\n➤ Aguarde um atendente, já já te atendemos!\n\n──── ✦\n**Cliente:** {interaction.user.mention}\n**Nick:** {self.nick.value}\n\n**Pedido:**\n➤ Nick: {self.nick.value}\n➤ Qtd: {self.quantidade.value}\n➤ Método: {self.metodo.value}\n➤ Desconto: {'SIM' if usou_desconto else 'NÃO'}\n➤ Valor: R$ {self.valor.value or 'A confirmar'}\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
         embed_ticket.set_footer(text="SD MARKET • Aguarde um atendente")
         await canal.send(embed=embed_ticket)
+        embed_pix = discord.Embed(title="PAGAMENTO VIA PIX | SD MARKET", description=f"✦ Olá {interaction.user.mention}!\n\n➤ Segue os dados para pagamento via PIX:\n\n**Nome:**\nMarcos Vinicio\n\n**Banco:**\nMercado Pago\n\n**Chave PIX:**\n`{CHAVE_PIX_PADRAO}`\n\n➤ Faz o pagamento e clica em **Já paguei** aqui embaixo!\n➤ Depois de pagar, aguarde a confirmação de um atendente.\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
+        embed_pix.set_image(url=QR_CODE_URL)
+        embed_pix.set_footer(text="SD MARKET • Aguarde a confirmação do atendente")
+
+        class ViewJaPaguei(discord.ui.View):
+            def __init__(self):
+                super().__init__(timeout=None)
+            @discord.ui.button(label="✅ Já paguei", style=discord.ButtonStyle.success, custom_id="btn_ja_paguei")
+            async def ja_paguei(self, interaction2: discord.Interaction, button: discord.ui.Button):
+                await interaction2.response.send_message("✅ Recebemos seu aviso! Estamos confirmando seu pagamento, aguarde...", ephemeral=True)
+                await canal.send(f"⏳ {interaction2.user.mention} clicou em **Já paguei**. <@&{ID_ATENDENTE}> confirma o pagamento com `!pago` para liberar a entrega.")
+
+        await canal.send(embed=embed_pix, view=ViewJaPaguei())
         canal_atend = bot.get_channel(ID_ATENDIMENTO)
         if canal_atend:
-            embed_atend = discord.Embed(title="NOVO TICKET | SD MARKET", description=f"✦ Um novo ticket foi criado e está aguardando atendimento.\n\n➤ **Cliente:** {interaction.user.mention}\n➤ **Nick:** {self.nick.value}\n➤ **Atendente:** Aguardando...\n➤ **Ticket:** {canal.mention}\n\n──── ✦\n**Pedido:**\n➤ Nick: {self.nick.value}\n➤ Qtd: {self.quantidade.value}\n➤ Método: {self.metodo.value}\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
+            embed_atend = discord.Embed(title="NOVO TICKET | SD MARKET", description=f"✦ Um novo ticket foi criado e está aguardando atendimento.\n\n➤ **Cliente:** {interaction.user.mention}\n➤ **Nick:** {self.nick.value}\n➤ **Atendente:** Aguardando...\n➤ **Ticket:** {canal.mention}\n\n──── ✦\n**Pedido:**\n➤ Nick: {self.nick.value}\n➤ Qtd: {self.quantidade.value}\n➤ Método: {self.metodo.value}\n➤ Desconto: {'SIM' if usou_desconto else 'NÃO'}\n➤ Valor: R$ {self.valor.value or 'A confirmar'}\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
             embed_atend.set_footer(text="SD MARKET • Clique em Assumir Atendimento para atender")
             await canal_atend.send(embed=embed_atend, view=ViewAtendimento())
         await interaction.response.send_message(f"Ticket criado! Vá para {canal.mention}", ephemeral=True)
@@ -604,7 +713,7 @@ async def setup(ctx):
         async for m in canal_regras.history(limit=50):
             try: await m.delete()
             except: pass
-        e1 = discord.Embed(title="✦ REGRAS OFICIAIS | SD MARKET", description="Seja muito bem-vindo(a) à **SD MARKET**!\n\nPara garantir um ambiente seguro, respeitoso e organizado, estabelecemos algumas diretrizes que devem ser respeitadas por todos os membros. A permanência em nosso servidor representa a concordância com as regras descritas abaixo.\n\n────── ✦ ──────\n\n**01. Respeito e Convivência**\n\nTodos os membros devem manter uma postura respeitosa e cordial dentro do servidor. Não serão tolerados comportamentos ofensivos, discriminação, racismo, homofobia, xenofobia, ameaças, provocações ou qualquer manifestação de preconceito e discurso de ódio.\n\n**02. Privacidade e Segurança**\n\nA privacidade de todos deve ser respeitada. É expressamente proibido divulgar, compartilhar ou expor informações pessoais de terceiros sem autorização. Qualquer tentativa de vazamento de dados, exposição ou violação de privacidade poderá resultar em banimento imediato.\n\n**03. Conteúdo Impróprio**\n\nNão será permitido o envio ou compartilhamento de conteúdos sexuais, explícitos, violentos ou inadequados. Essa restrição se aplica a mensagens, imagens, vídeos, nomes de usuário, apelidos e fotos de perfil, independentemente do canal utilizado.\n\n**04. Organização dos Canais**\n\nCada canal possui uma finalidade específica e deve ser utilizado corretamente. Não serão permitidos spam, flood, mensagens repetitivas ou qualquer comportamento que prejudique a organização do servidor. Dúvidas, solicitações e assuntos relacionados às compras devem ser direcionados aos canais apropriados.\n\n**05. Divulgação e Publicidade**\n\nÉ proibida a divulgação de lojas, servidores, comunidades, produtos ou serviços externos sem autorização prévia da administração. O compartilhamento de convites, propagandas ou mensagens promocionais não autorizadas poderá resultar na remoção do conteúdo e na aplicação de penalidades.\n\n**06. Compras e Responsabilidades**\n\nTodas as compras realizadas na SD MARKET estão sujeitas aos Termos de Compra estabelecidos pela loja. É responsabilidade do cliente ler e compreender as condições antes de realizar qualquer pagamento. Para evitar problemas, todas as negociações devem ocorrer pelos canais oficiais da loja. Em caso de dúvidas, atrasos ou dificuldades relacionadas a um pedido, o cliente deverá entrar em contato com a equipe por meio do suporte oficial.\n\n**07. Conduta com a Equipe**\n\nTodos os membros devem respeitar os administradores, moderadores e demais integrantes da equipe. Orientações da administração devem ser seguidas, e qualquer problema deverá ser comunicado de maneira educada e pelos canais adequados. É proibido se passar por integrantes da equipe ou utilizar indevidamente seus nomes e cargos.\n\n**08. Diretrizes do Discord**\n\nTodos os participantes devem cumprir os Termos de Serviço e as Diretrizes da Comunidade do Discord. A idade mínima exigida para utilizar a plataforma no Brasil é de 13 anos, respeitadas as demais exigências aplicáveis.\n\n**09. Penalidades e Medidas Disciplinares**\n\nO descumprimento de qualquer regra poderá resultar em advertência, silenciamento temporário (mute), expulsão do servidor (kick) ou banimento. A penalidade será determinada pela administração de acordo com a gravidade da infração, podendo casos mais sérios resultar em banimento imediato, sem necessidade de aviso prévio.\n\n────── ✦ ──────\n\n**CONSIDERAÇÕES FINAIS**\n\nA administração da SD MARKET reserva-se o direito de analisar situações não previstas nestas regras e aplicar as medidas necessárias para preservar a segurança, a organização e o bom funcionamento da comunidade.\n\nAs regras poderão ser atualizadas a qualquer momento, sendo responsabilidade de cada membro acompanhar possíveis alterações.\n\n**SD MARKET**\n*Sua confiança, nossa prioridade.*", color=PRETO)
+        e1 = discord.Embed(title="✦ REGRAS OFICIAIS | SD MARKET", description=f"Seja muito bem-vindo(a) à **SD MARKET**!\n\nPara garantir um ambiente seguro, respeitoso e organizado, estabelecemos algumas diretrizes que devem ser respeitadas por todos os membros. A permanência em nosso servidor representa a concordância com as regras descritas abaixo.\n\n────── ✦ ──────\n\n**{N1} 01. Respeito e Convivência**\n\nTodos os membros devem manter uma postura respeitosa e cordial dentro do servidor. Não serão tolerados comportamentos ofensivos, discriminação, racismo, homofobia, xenofobia, ameaças, provocações ou qualquer manifestação de preconceito e discurso de ódio.\n\n**{N2} 02. Privacidade e Segurança**\n\nA privacidade de todos deve ser respeitada. É expressamente proibido divulgar, compartilhar ou expor informações pessoais de terceiros sem autorização. Qualquer tentativa de vazamento de dados, exposição ou violação de privacidade poderá resultar em banimento imediato.\n\n**{N3} 03. Conteúdo Impróprio**\n\nNão será permitido o envio ou compartilhamento de conteúdos sexuais, explícitos, violentos ou inadequados. Essa restrição se aplica a mensagens, imagens, vídeos, nomes de usuário, apelidos e fotos de perfil, independentemente do canal utilizado.\n\n**{N4} 04. Organização dos Canais**\n\nCada canal possui uma finalidade específica e deve ser utilizado corretamente. Não serão permitidos spam, flood, mensagens repetitivas ou qualquer comportamento que prejudique a organização do servidor. Dúvidas, solicitações e assuntos relacionados às compras devem ser direcionados aos canais apropriados.\n\n**{N5} 05. Divulgação e Publicidade**\n\nÉ proibida a divulgação de lojas, servidores, comunidades, produtos ou serviços externos sem autorização prévia da administração. O compartilhamento de convites, propagandas ou mensagens promocionais não autorizadas poderá resultar na remoção do conteúdo e na aplicação de penalidades.\n\n**{N6} 06. Compras e Responsabilidades**\n\nTodas as compras realizadas na SD MARKET estão sujeitas aos Termos de Compra estabelecidos pela loja. É responsabilidade do cliente ler e compreender as condições antes de realizar qualquer pagamento. Para evitar problemas, todas as negociações devem ocorrer pelos canais oficiais da loja. Em caso de dúvidas, atrasos ou dificuldades relacionadas a um pedido, o cliente deverá entrar em contato com a equipe por meio do suporte oficial.\n\n**{N7} 07. Conduta com a Equipe**\n\nTodos os membros devem respeitar os administradores, moderadores e demais integrantes da equipe. Orientações da administração devem ser seguidas, e qualquer problema deverá ser comunicado de maneira educada e pelos canais adequados. É proibido se passar por integrantes da equipe ou utilizar indevidamente seus nomes e cargos.\n\n**{N8} 08. Diretrizes do Discord**\n\nTodos os participantes devem cumprir os Termos de Serviço e as Diretrizes da Comunidade do Discord. A idade mínima exigida para utilizar a plataforma no Brasil é de 13 anos, respeitadas as demais exigências aplicáveis.\n\n**{N9} 09. Penalidades e Medidas Disciplinares**\n\nO descumprimento de qualquer regra poderá resultar em advertência, silenciamento temporário (mute), expulsão do servidor (kick) ou banimento. A penalidade será determinada pela administração de acordo com a gravidade da infração, podendo casos mais sérios resultar em banimento imediato, sem necessidade de aviso prévio.\n\n────── ✦ ──────\n\n**CONSIDERAÇÕES FINAIS**\n\nA administração da SD MARKET reserva-se o direito de analisar situações não previstas nestas regras e aplicar as medidas necessárias para preservar a segurança, a organização e o bom funcionamento da comunidade.\n\nAs regras poderão ser atualizadas a qualquer momento, sendo responsabilidade de cada membro acompanhar possíveis alterações.\n\n**SD MARKET**\n*Sua confiança, nossa prioridade.*", color=PRETO)
         e1.set_image(url=LINK_FOTO_REGRAS)
         await canal_regras.send(embed=e1, view=ViewRegras())
     canal_termos = bot.get_channel(ID_TERMOS)
@@ -622,8 +731,8 @@ async def setup(ctx):
         async for m in canal_verificacao.history(limit=20):
             try: await m.delete()
             except: pass
-        e_ver = discord.Embed(title="VERIFICAÇÃO | SD MARKET", description="✦ Para ganhar o cargo de **Verificado** e liberar tudo:\n\n➤ Clique no botão **Verificar** abaixo\n➤ Seu cargo aparece na hora, sem precisar digitar nada!\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
-        await canal_verificacao.send(embed=e_ver, view=ViewVerificacao())
+        e_ver = discord.Embed(title="🔒 — autenticação | SD MARKET", description="✦ Realize sua verificação para não perder o acesso e continuar comprando!\n\n➤ Clique no botão **Verifique-se** abaixo\n➤ Você ganha o cargo **Verificado** na hora\n➤ Sem site, sem pedir email, sem pedir nada\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
+        await canal_verificacao.send(embed=e_ver, view=ViewVerificacaoZend())
     canal_compre = bot.get_channel(ID_COMPRE)
     if canal_compre:
         async for m in canal_compre.history(limit=20):
@@ -652,7 +761,7 @@ async def setup(ctx):
 async def on_ready():
     print(f"Bot online: {bot.user}")
     bot.add_view(ViewRegras())
-    bot.add_view(ViewVerificacao())
+    bot.add_view(ViewVerificacaoZend())
     bot.add_view(ViewPainelCompra())
     bot.add_view(ViewCalcUnificada())
     bot.add_view(ViewAtendimento())
