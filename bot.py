@@ -37,7 +37,7 @@ ID_CATEGORIA_PAGAMENTO = 1577759156516167690
 ID_CATEGORIA_ENTREGA = 1577759226523160597
 ID_AVALIACAO = 1577757991648624700
 ID_ENTRADA = 1579246259229696000
-ID_CARGO_AVALIACAO_PENDENTE = 1579283906811797594
+ID_CARGO_AVALIACAO_PENDENTE = 1581432635610374174
 CANAL_VENDAS = 1581421803882942626
 LINK_BANNER_ENTRADA = "https://cdn.discordapp.com/attachments/1577758128626208869/1579298368981565480/Cartao_de_luxo_Saint_DOr_em_prata_reluzente_1.png"
 LINK_BANNER_CALC = "https://cdn.discordapp.com/attachments/1581163900290990081/1581163929093283931/IMG_2464.jpg"
@@ -71,7 +71,6 @@ def validar_qtd(valor_str):
         return -1
     return q
 
-# ===== PIX COPIA E COLA =====
 def _emv(id, valor):
     return f"{id}{len(valor):02d}{valor}"
 
@@ -102,7 +101,6 @@ def gerar_pix_copia_cola(chave, nome, cidade, valor):
     )
     return payload + _crc16(payload)
 
-# ===== CALCULO + DESCONTO =====
 def calcular_valor_base(qtd_txt, metodo_txt):
     numeros = re.findall(r"\d+", str(qtd_txt))
     if not numeros:
@@ -233,16 +231,17 @@ async def on_message(message):
         if cargo and cargo in message.author.roles:
             try:
                 await message.author.remove_roles(cargo)
-            except:
-                pass
+                print(f"✅ Cargo de avaliar removido de {message.author} - ele avaliou!")
+            except Exception as e:
+                print(f"❌ ERRO ao tirar cargo de avaliar de {message.author}: {e}")
         try:
             emoji_robux = bot.get_emoji(ID_EMOJI_ROBUX)
             if emoji_robux:
                 await message.add_reaction(emoji_robux)
             else:
                 await message.add_reaction(EMOJI_ROBUX)
-        except:
-            pass
+        except Exception as e:
+            print(f"Erro ao reagir avaliação: {e}")
     await bot.process_commands(message)
 
 @bot.event
@@ -492,7 +491,7 @@ async def cmd_clear(ctx, qtd: int = 10):
 async def cmd_limpar(ctx, qtd: int = 10):
     await cmd_clear(ctx, qtd)
 
-# ===== PIX - SÓ BOTÃO COPIAR CHAVE, SEM QR, SEM COPIA E COLA =====
+# ===== PIX - SÓ BOTÃO COPIAR CHAVE, SEM ASPAS, SEM QR =====
 class ViewPixCopiaCola(discord.ui.View):
     def __init__(self, copia_cola, chave_pix):
         super().__init__(timeout=None)
@@ -500,7 +499,7 @@ class ViewPixCopiaCola(discord.ui.View):
         self.chave_pix = chave_pix
     @discord.ui.button(label="Copiar Chave PIX", style=discord.ButtonStyle.secondary, emoji=EMOJI_PIX, custom_id="btn_copiar_pix_chave")
     async def copiar_chave(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message(f"```{self.chave_pix}```", ephemeral=True)
+        await interaction.response.send_message(f"{self.chave_pix}", ephemeral=True)
 
 @bot.command(name="pix")
 async def cmd_pix(ctx, *args):
@@ -684,8 +683,12 @@ async def cmd_entregue(ctx, membro: discord.Member = None, quantidade: str = Non
     if cargo:
         try:
             await membro.add_roles(cargo)
-        except:
-            pass
+            print(f"✅ Cargo de avaliar DADO para {membro}")
+        except Exception as e:
+            print(f"❌ ERRO ao dar cargo de avaliar para {membro}: {e}")
+            await ctx.send(f"⚠️ Não consegui dar o cargo de avaliar pra {membro.mention}! Vê se meu cargo tá acima dele nas configurações.", delete_after=15)
+    else:
+        print(f"❌ Cargo de avaliar ID {ID_CARGO_AVALIACAO_PENDENTE} não achado!")
 
 @bot.command(name="entregar")
 async def cmd_entregar(ctx, membro: discord.Member = None, quantidade: str = None, valor: str = None, pedido_id: str = None):
