@@ -38,8 +38,9 @@ ID_AVALIACAO = 1577757991648624700
 ID_ENTRADA = 1579246259229696000
 ID_CARGO_AVALIACAO_PENDENTE = 1579283906811797594
 LINK_BANNER_ENTRADA = "https://cdn.discordapp.com/attachments/1577758128626208869/1579298368981565480/Cartao_de_luxo_Saint_DOr_em_prata_reluzente_1.png"
-LINK_BANNER_CALC = "https://cdn.discordapp.com/attachments/1577757952398331985/1581151560925323344/IMG_2464.jpg"
+LINK_BANNER_CALC = "https://cdn.discordapp.com/attachments/1581163900290990081/1581163929093283931/IMG_2464.jpg"
 LINK_FOTO_REGRAS = "https://cdn.discordapp.com/attachments/1573223104996581477/1579953878454239386/IMG_2364.jpg"
+LINK_BANNER_COMPRE = "https://cdn.discordapp.com/attachments/1581163900290990081/1581163948848320622/IMG_2465.jpg"
 CHAVE_PIX_PADRAO = "2bfc7241-5699-438c-9de5-81f3b931171e"
 QR_CODE_URL = "https://i.imgur.com/QRCODE.png"
 
@@ -48,7 +49,6 @@ EMOJI_PIX = "<:comprapix:1580366881716576348>"
 EMOJI_ROBUX = "<:robux:1580366805069734079>"
 ID_EMOJI_ROBUX = 1580366805069734079
 
-# ===== PREÇOS FINAIS - D'or Services / SD MARKET =====
 TABELA_GAMEPASS_COM_TAXA = {100: 4.60, 200: 9.20, 300: 13.80, 400: 18.40, 500: 23.00, 600: 27.60, 700: 32.20, 800: 36.80, 900: 41.40, 1000: 46.00}
 TABELA_GAMEPASS_SEM_TAXA = {100: 3.70, 200: 7.40, 300: 11.10, 400: 14.80, 500: 18.50, 600: 22.20, 700: 25.90, 800: 29.60, 900: 33.30, 1000: 37.00}
 TABELA_PLUS = {100: 4.80, 200: 9.60, 300: 14.40, 400: 19.20, 500: 24.00, 600: 28.80, 700: 33.60, 800: 38.40, 900: 43.20, 1000: 48.00}
@@ -755,7 +755,8 @@ async def setup(ctx):
     if not ctx.author.guild_permissions.administrator:
         await ctx.send("Você não tem permissão!", delete_after=5)
         return
-    await ctx.send("Enviando painéis... Aguarde!")
+    try: await ctx.message.delete()
+    except: pass
     canal_entrada = bot.get_channel(ID_ENTRADA)
     if canal_entrada:
         async for m in canal_entrada.history(limit=20):
@@ -782,29 +783,18 @@ async def setup(ctx):
             description="✦ Ao realizar uma compra, o cliente declara estar de acordo com os seguintes termos e condições:\n\n**1. Pagamento:** A entrega será iniciada somente após a confirmação do pagamento.\n\n**2. Reembolso:** O reembolso será realizado somente em caso de não entrega por responsabilidade da loja, em até 48 horas.\n\n**3. Prazo de Entrega:** O prazo máximo para entrega é de até 72 horas após a confirmação do pagamento.\n\n**4. Responsabilidades:** A loja compromete-se a realizar a entrega dentro do prazo e oferecer suporte ao cliente. O cliente deve conferir seu pedido antes do pagamento e fornecer informações corretas.\n\n**5. Cancelamento:** O cancelamento será permitido somente antes do início do processo de entrega. Após a entrega, não haverá reembolso por arrependimento, e o produto ficará sob responsabilidade do cliente.\n\n**6. Dados do Cliente:** É responsabilidade do comprador conferir seu nick e todas as informações fornecidas antes de finalizar a compra.\n\n**7. Atendimento e Tickets:** Tickets sem resposta por mais de 48 horas poderão ser encerrados pela equipe da loja.\n\n**8. Robux Pendente:** Compras realizadas por Gamepass podem apresentar um período de pendência de 3 a 7 dias, conforme os prazos e regras da Roblox.\n\n**9. Segurança e Condições Gerais:** Menores de idade devem possuir autorização dos responsáveis. Fraudes ou chargebacks poderão resultar em banimento. A SD MARKET é uma loja independente, sem vínculo oficial com a Roblox Corporation.\n\n──── ✦\n\n**SD MARKET — Transparência, segurança e compromisso em cada negociação.**",
             color=PRETO
         )
-        e_loja = discord.Embed(
-            title="RESPONSABILIDADES DA LOJA | SD MARKET",
-            description="✦ O que a **LOJA** se compromete a fazer:\n\n➤ Entregar dentro do prazo de até 72h após a confirmação\n➤ Dar suporte nos tickets\n➤ Reembolsar em até 48h se a não entrega for culpa da loja\n➤ Manter transparência em cada negociação\n\n──── ✦\nSD MARKET",
-            color=PRETO
-        )
-        e_cliente = discord.Embed(
-            title="RESPONSABILIDADES DO CLIENTE | SD MARKET",
-            description="✦ O que o **CLIENTE** precisa fazer:\n\n➤ Conferir o nick e todas as informações antes de pagar\n➤ Fornecer informações corretas\n➤ Enviar o comprovante no ticket após pagar\n➤ Responder o ticket em até 48h\n➤ Ter autorização dos responsáveis se for menor de idade\n➤ Não fazer fraude ou chargeback\n\n**Depois da entrega:**\n➤ O produto fica sob responsabilidade do cliente\n➤ Não tem reembolso por arrependimento\n\n──── ✦\nSD MARKET — Sua confiança, nossa prioridade.",
-            color=PRETO
-        )
         await canal_termos.send(embed=e_termos)
-        await canal_termos.send(embed=e_loja)
-        await canal_termos.send(embed=e_cliente)
     canal_compre = bot.get_channel(ID_COMPRE)
     if canal_compre:
         async for m in canal_compre.history(limit=20):
             try: await m.delete()
             except: pass
         embed_ticket = discord.Embed(
-            title="➤ TICKET DE COMPRA",
-            description=f"📌 *Os robux serão entregues o mais rápido possível, após a sua compra!*\n\n🔴 **Como Comprar:**\n➔ Clique no botão abaixo.\n➔ Aguarde um atendente entrar em contato com você no chat do ticket criado.\n\n🔴 Veja <#{ID_COMPRE}> para ver a tabela completa.\n🔴 Use <#{ID_CALC}> para calcular valores de Robux.\n🔴 Em caso de dúvidas ou bugs, entre em contato com o <#{ID_ATENDIMENTO}>\n\n🛒 | Para estar criando um ticket, basta clicar no botão abaixo.",
+            title="TICKET DE COMPRA | SD MARKET",
+            description="✦ Olá! Bem-vindo(a) à SD MARKET!\nÉ um prazer ter você por aqui!\n\n➤ Consulte os valores e faça sua compra de forma rápida e segura.\n➤ Escolha a opção abaixo para abrir seu ticket.\n\n**Robux por Game Pass**\n➤ Roblox fica com 30% - você recebe 70%\n\n**Robux via Plus**\n➤ Sem taxa - você recebe 100%\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.",
             color=PRETO
         )
+        embed_ticket.set_image(url=LINK_BANNER_COMPRE)
         embed_ticket.set_footer(text="SD MARKET • Copyright - Todos os direitos reservados")
         await canal_compre.send(embed=embed_ticket, view=ViewPainelCompra())
     canal_calc = bot.get_channel(ID_CALC)
@@ -822,7 +812,6 @@ async def setup(ctx):
                 if m.author == bot.user:
                     await m.delete()
             except: pass
-    await ctx.send("Pronto!")
 
 @bot.event
 async def on_ready():
