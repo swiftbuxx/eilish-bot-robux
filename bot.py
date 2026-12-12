@@ -9,6 +9,7 @@ from flask import Flask
 from threading import Thread
 
 PRETO = 0x000000
+BRANCO = 0xFFFFFF
 TOKEN = os.getenv("DISCORD_TOKEN")
 
 app = Flask('')
@@ -40,6 +41,7 @@ ID_CARGO_AVALIACAO_PENDENTE = 1579283906811797594
 LINK_BANNER_ENTRADA = "https://cdn.discordapp.com/attachments/1577758128626208869/1579298368981565480/Cartao_de_luxo_Saint_DOr_em_prata_reluzente_1.png"
 LINK_BANNER_CALC = "https://cdn.discordapp.com/attachments/1388009484059672640/1579279870784053278/ROBUX_em_Cromado_Luminoso.png"
 LINK_FOTO_REGRAS = "https://cdn.discordapp.com/attachments/1573223104996581477/1579953878454239386/IMG_2364.jpg"
+LINK_BANNER_COMPRE = "https://cdn.discordapp.com/attachments/1577758207185522698/1581159418152624208/IMG_2465.jpg"
 CHAVE_PIX_PADRAO = "2bfc7241-5699-438c-9de5-81f3b931171e"
 QR_CODE_URL = "https://i.imgur.com/QRCODE.png"
 
@@ -425,7 +427,7 @@ class ViewPixCopiar(discord.ui.View):
     def __init__(self, chave_pix):
         super().__init__(timeout=None)
         self.chave_pix = chave_pix
-    @discord.ui.button(label="Copiar Chave PIX", style=discord.ButtonStyle.primary, emoji=EMOJI_PIX, custom_id="btn_copiar_pix")
+    @discord.ui.button(label="Copiar Chave PIX", style=discord.ButtonStyle.secondary, emoji=EMOJI_PIX, custom_id="btn_copiar_pix")
     async def copiar(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_message(f"Aqui está sua chave PIX, é só copiar:\n```{self.chave_pix}```", ephemeral=True)
 
@@ -635,7 +637,7 @@ class ViewAtendimento(discord.ui.View):
                 item.label = f"Assumido por {interaction.user.display_name}"
         await interaction.message.edit(embed=novo, view=view_nova)
         await interaction.response.send_message("✅ Você assumiu o atendimento!", ephemeral=True)
-    @discord.ui.button(label="Passar Atendimento", style=discord.ButtonStyle.danger, custom_id="btn_passar_atendimento")
+    @discord.ui.button(label="Passar Atendimento", style=discord.ButtonStyle.secondary, custom_id="btn_passar_atendimento")
     async def passar(self, interaction: discord.Interaction, button: discord.ui.Button):
         msg_id = interaction.message.id
         ja_assumido = atendimento_assumido.get(msg_id)
@@ -663,17 +665,40 @@ class ViewAtendimento(discord.ui.View):
         await interaction.message.edit(embed=novo, view=ViewAtendimento())
         await interaction.response.send_message("✅ Você passou o atendimento! Agora outro atendente pode assumir.", ephemeral=True)
 
+# ===== SISTEMA DE TICKET NOVO - PRETO E BRANCO COM SELECT =====
+class SelectCompra(discord.ui.Select):
+    def __init__(self):
+        options = [
+            discord.SelectOption(label="Robux via Game Pass", description="Comprar Robux por Game Pass", emoji="🎮", value="gamepass"),
+            discord.SelectOption(label="Robux via Pluss", description="Comprar Robux via Pluss", emoji="⚡", value="pluss"),
+            discord.SelectOption(label="Suporte", description="Ajuda, bug ou problema com pedido", emoji="🎫", value="suporte"),
+            discord.SelectOption(label="Dúvidas", description="Tirar dúvidas antes de comprar", emoji="❓", value="duvidas"),
+        ]
+        super().__init__(placeholder="🛒 Selecione o que deseja comprar...", min_values=1, max_values=1, options=options, custom_id="select_compra")
+    async def callback(self, interaction: discord.Interaction):
+        escolha = self.values[0]
+        if escolha == "gamepass":
+            await interaction.response.send_modal(ModalTicket(metodo_fixo="Game Pass"))
+        elif escolha == "pluss":
+            await interaction.response.send_modal(ModalTicket(metodo_fixo="Pluss"))
+        elif escolha == "suporte":
+            await interaction.response.send_modal(ModalTicket(metodo_fixo="Suporte"))
+        else:
+            await interaction.response.send_modal(ModalTicket(metodo_fixo="Dúvidas"))
+
 class ViewPainelCompra(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-    @discord.ui.button(label="Abrir Ticket", style=discord.ButtonStyle.secondary, emoji=EMOJI_TICKET, custom_id="btn_abrir_ticket")
-    async def abrir(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(ModalTicket())
+        self.add_item(SelectCompra())
 
 class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
-    nick = discord.ui.TextInput(label="Seu Nick no Roblox", placeholder="Ex: user123", required=True)
-    quantidade = discord.ui.TextInput(label="Quantidade", placeholder="Ex: 199 Robux", required=True)
-    metodo = discord.ui.TextInput(label="Método - Pass ou Pluss?", placeholder="Ex: Game pass ou Pluss", required=True)
+    def __init__(self, metodo_fixo="Game Pass"):
+        super().__init__()
+        self.metodo_fixo = metodo_fixo
+        self.nick = discord.ui.TextInput(label="Seu Nick no Roblox", placeholder="Ex: user123", required=True)
+        self.quantidade = discord.ui.TextInput(label="Quantidade", placeholder="Ex: 199 Robux", required=True)
+        self.add_item(self.nick)
+        self.add_item(self.quantidade)
     async def on_submit(self, interaction: discord.Interaction):
         guild = interaction.guild
         categoria_pag = bot.get_channel(ID_CATEGORIA_PAGAMENTO)
@@ -691,23 +716,23 @@ class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
             "cliente_mention": interaction.user.mention,
             "nick": self.nick.value,
             "quantidade": self.quantidade.value,
-            "metodo": self.metodo.value,
+            "metodo": self.metodo_fixo,
             "desconto": False,
             "valor": "A confirmar",
             "print_link": "Sem print - confirmar no ticket",
-            "pedido": f"Nick: {self.nick.value} | Qtd: {self.quantidade.value} | Método: {self.metodo.value}",
+            "pedido": f"Nick: {self.nick.value} | Qtd: {self.quantidade.value} | Método: {self.metodo_fixo}",
             "cliente_obj": interaction.user
         }
         embed_boas = discord.Embed(
             title="TICKET ABERTO | SD MARKET",
-            description=f"✦ Olá {interaction.user.mention}, seu ticket foi aberto!\n\n➤ Pode falar aqui sobre sua compra, manda seu nick, quantidade e método que a equipe já vai te atender.\n➤ Fique à vontade para mandar mensagem.\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.",
+            description=f"✦ Olá {interaction.user.mention}, seu ticket foi aberto!\n\n➤ **Método:** {self.metodo_fixo}\n➤ **Nick:** {self.nick.value}\n➤ **Quantidade / Assunto:** {self.quantidade.value}\n\n➤ Fique à vontade para mandar mensagem, a equipe já vai te atender.\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.",
             color=PRETO
         )
         embed_boas.set_thumbnail(url=interaction.user.display_avatar.url)
         await canal.send(embed=embed_boas)
         canal_atend = bot.get_channel(ID_ATENDIMENTO)
         if canal_atend:
-            embed_atend = discord.Embed(title="TICKET ABERTO | SD MARKET", description=f"✦ Ticket aberto - aguardando atendimento.\n\n➤ **Cliente:** {interaction.user.mention}\n➤ **Nick:** {self.nick.value}\n➤ **Ticket:** {canal.mention}\n➤ **Qtd:** {self.quantidade.value} | **Método:** {self.metodo.value}\n\n──── ✦\nSD MARKET", color=PRETO)
+            embed_atend = discord.Embed(title="TICKET ABERTO | SD MARKET", description=f"✦ Ticket aberto - aguardando atendimento.\n\n➤ **Cliente:** {interaction.user.mention}\n➤ **Nick:** {self.nick.value}\n➤ **Ticket:** {canal.mention}\n➤ **Qtd:** {self.quantidade.value} | **Método:** {self.metodo_fixo}\n\n──── ✦\nSD MARKET", color=PRETO)
             embed_atend.set_thumbnail(url=interaction.user.display_avatar.url)
             await canal_atend.send(embed=embed_atend, view=ViewAtendimento())
         await interaction.response.send_message(f"Ticket criado! Vá para {canal.mention}", ephemeral=True)
@@ -770,7 +795,13 @@ async def setup(ctx):
         async for m in canal_compre.history(limit=20):
             try: await m.delete()
             except: pass
-        embed_ticket = discord.Embed(title="COMPRAR | SD MARKET", description="✦ Olá! Bem-vindo(a) à SD MARKET!\nÉ um prazer ter você por aqui!\n\n➤ Agradecemos pela preferência e pela confiança em nossa loja.\n➤ Deseja comprar Robux? É simples! Clique no botão abaixo e abra um ticket para realizar seu pedido.\n➤ Nossa equipe estará disponível para atender você e esclarecer suas dúvidas.\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
+        embed_ticket = discord.Embed(
+            title="➤ TICKET DE COMPRA",
+            description=f"📌 *Os robux serão entregues o mais rápido possível, após a sua compra!*\n\n🔴 **Como Comprar:**\n➔ Selecione o produto que deseja.\n➔ Aguarde um atendente entrar em contato com você no chat do ticket criado.\n\n🔴 Veja <#{ID_COMPRE}> para ver a tabela completa.\n🔴 Use <#{ID_CALC}> para calcular valores de Robux.\n🔴 Em caso de dúvidas ou bugs, entre em contato com o <#{ID_ATENDIMENTO}>\n\n🛒 | Para estar criando um ticket, basta selecionar a opção de acordo com o que deseja comprar.",
+            color=PRETO
+        )
+        embed_ticket.set_image(url=LINK_BANNER_COMPRE)
+        embed_ticket.set_footer(text="SD MARKET • Copyright - Todos os direitos reservados")
         await canal_compre.send(embed=embed_ticket, view=ViewPainelCompra())
     canal_calc = bot.get_channel(ID_CALC)
     if canal_calc:
