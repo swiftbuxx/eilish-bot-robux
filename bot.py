@@ -71,7 +71,7 @@ def validar_qtd(valor_str):
         return -1
     return q
 
-# ===== PIX COPIA E COLA - SEM QR CODE =====
+# ===== PIX COPIA E COLA =====
 def _emv(id, valor):
     return f"{id}{len(valor):02d}{valor}"
 
@@ -492,15 +492,12 @@ async def cmd_clear(ctx, qtd: int = 10):
 async def cmd_limpar(ctx, qtd: int = 10):
     await cmd_clear(ctx, qtd)
 
-# ===== NOVO PIX - SEM QR CODE, SÓ COPIA E COLA + CHAVE =====
+# ===== PIX - SÓ BOTÃO COPIAR CHAVE, SEM QR, SEM COPIA E COLA =====
 class ViewPixCopiaCola(discord.ui.View):
     def __init__(self, copia_cola, chave_pix):
         super().__init__(timeout=None)
         self.copia_cola = copia_cola
         self.chave_pix = chave_pix
-    @discord.ui.button(label="Copiar PIX Copia e Cola", style=discord.ButtonStyle.secondary, emoji=EMOJI_PIX, custom_id="btn_copiar_copia_cola")
-    async def copiar_cola(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message(f"```{self.copia_cola}```", ephemeral=True)
     @discord.ui.button(label="Copiar Chave PIX", style=discord.ButtonStyle.secondary, emoji=EMOJI_PIX, custom_id="btn_copiar_pix_chave")
     async def copiar_chave(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_message(f"```{self.chave_pix}```", ephemeral=True)
@@ -541,7 +538,7 @@ async def cmd_pix(ctx, *args):
         color=PRETO
     )
     embed.set_thumbnail(url=membro.display_avatar.url)
-    embed.set_footer(text="SD MARKET • Clique em Copiar PIX Copia e Cola")
+    embed.set_footer(text="SD MARKET • Clique em Copiar Chave PIX")
     await ctx.send(embed=embed, view=ViewPixCopiaCola(copia_cola, chave_pix))
 
 # ===== DESCONTO =====
@@ -847,7 +844,7 @@ class ViewAtendimento(discord.ui.View):
 class ViewPainelCompra(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-    @discord.ui.button(label="Robux", style=discord.ButtonStyle.secondary, emoji="<:robux:1580366805069734079>", custom_id="btn_comprar_robux")
+    @discord.ui.button(label="Criar Carrinho", style=discord.ButtonStyle.secondary, emoji="<:robux:1580366805069734079>", custom_id="btn_comprar_robux")
     async def comprar_robux(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(ModalTicket())
 
