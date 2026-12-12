@@ -5,6 +5,7 @@ import math
 import asyncio
 import random
 import re
+import uuid
 from flask import Flask
 from threading import Thread
 
@@ -37,6 +38,7 @@ ID_CATEGORIA_ENTREGA = 1577759226523160597
 ID_AVALIACAO = 1577757991648624700
 ID_ENTRADA = 1579246259229696000
 ID_CARGO_AVALIACAO_PENDENTE = 1579283906811797594
+CANAL_VENDAS = 1581421803882942626
 LINK_BANNER_ENTRADA = "https://cdn.discordapp.com/attachments/1577758128626208869/1579298368981565480/Cartao_de_luxo_Saint_DOr_em_prata_reluzente_1.png"
 LINK_BANNER_CALC = "https://cdn.discordapp.com/attachments/1581163900290990081/1581163929093283931/IMG_2464.jpg"
 LINK_FOTO_REGRAS = "https://cdn.discordapp.com/attachments/1573223104996581477/1579953878454239386/IMG_2364.jpg"
@@ -68,6 +70,55 @@ def validar_qtd(valor_str):
     if q < 100 or q % 100 != 0:
         return -1
     return q
+
+# ===== PIX COPIA E COLA - SEM QR CODE =====
+def _emv(id, valor):
+    return f"{id}{len(valor):02d}{valor}"
+
+def _crc16(payload):
+    crc = 0xFFFF
+    for b in payload.encode():
+        crc ^= b << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    return f"{crc:04X}"
+
+def gerar_pix_copia_cola(chave, nome, cidade, valor):
+    nome = nome[:25].upper()
+    cidade = cidade[:15].upper()
+    valor_txt = f"{valor:.2f}"
+    gui = _emv("00", "br.gov.bcb.pix") + _emv("01", chave)
+    payload = (
+        _emv("00", "02")
+        + _emv("26", gui)
+        + _emv("52", "0000")
+        + _emv("53", "986")
+        + _emv("54", valor_txt)
+        + _emv("58", "BR")
+        + _emv("59", nome)
+        + _emv("60", cidade)
+        + _emv("62", _emv("05", "***"))
+        + "6304"
+    )
+    return payload + _crc16(payload)
+
+# ===== CALCULO + DESCONTO =====
+def calcular_valor_base(qtd_txt, metodo_txt):
+    numeros = re.findall(r"\d+", str(qtd_txt))
+    if not numeros:
+        return None
+    qtd = int(numeros[0])
+    metodo = str(metodo_txt).lower()
+    if "plus" in metodo:
+        valor = TABELA_PLUS.get(qtd, round(qtd * 0.048, 2))
+        nome_metodo = "Plus"
+    elif "pass" in metodo or "game" in metodo:
+        valor = TABELA_GAMEPASS_COM_TAXA.get(qtd, round(qtd * 0.046, 2))
+        nome_metodo = "Game Pass"
+    else:
+        valor = TABELA_PLUS.get(qtd, round(qtd * 0.048, 2))
+        nome_metodo = "Plus"
+    return qtd, valor, nome_metodo
 
 async def enviar_para_entrega(nick, qtd_robux, valor_pago, usou_desconto, via, link_print, cliente_mention="", cliente_obj=None):
     canal = bot.get_channel(ID_ATENDIMENTO)
@@ -441,13 +492,18 @@ async def cmd_clear(ctx, qtd: int = 10):
 async def cmd_limpar(ctx, qtd: int = 10):
     await cmd_clear(ctx, qtd)
 
-class ViewPixCopiar(discord.ui.View):
-    def __init__(self, chave_pix):
+# ===== NOVO PIX - SEM QR CODE, SÓ COPIA E COLA + CHAVE =====
+class ViewPixCopiaCola(discord.ui.View):
+    def __init__(self, copia_cola, chave_pix):
         super().__init__(timeout=None)
+        self.copia_cola = copia_cola
         self.chave_pix = chave_pix
-    @discord.ui.button(label="Copiar Chave PIX", style=discord.ButtonStyle.secondary, emoji=EMOJI_PIX, custom_id="btn_copiar_pix")
-    async def copiar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message(f"Aqui está sua chave PIX, é só copiar:\n```{self.chave_pix}```", ephemeral=True)
+    @discord.ui.button(label="Copiar PIX Copia e Cola", style=discord.ButtonStyle.secondary, emoji=EMOJI_PIX, custom_id="btn_copiar_copia_cola")
+    async def copiar_cola(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message(f"```{self.copia_cola}```", ephemeral=True)
+    @discord.ui.button(label="Copiar Chave PIX", style=discord.ButtonStyle.secondary, emoji=EMOJI_PIX, custom_id="btn_copiar_pix_chave")
+    async def copiar_chave(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message(f"```{self.chave_pix}```", ephemeral=True)
 
 @bot.command(name="pix")
 async def cmd_pix(ctx, *args):
@@ -463,22 +519,117 @@ async def cmd_pix(ctx, *args):
     if membro is None:
         dados = info_ticket.get(ctx.channel.id, {})
         membro = dados.get("cliente_obj", ctx.author)
+    valor_float = None
     if valor is None:
-        valor_txt = "A confirmar"
+        dados_ticket = info_ticket.get(ctx.channel.id, {})
+        if "valor_float" in dados_ticket:
+            valor_float = dados_ticket["valor_float"]
+        else:
+            await ctx.send("Usa assim: `!pix @pessoa 23.00` ou `!desconto 5` antes e depois `!pix @pessoa`", delete_after=10)
+            return
     else:
-        v = valor.replace("R$", "").replace(" ", "").replace(",", ".")
         try:
-            valor_txt = f"R$ {float(v):.2f}".replace(".", ",")
+            valor_float = float(valor.replace("R$", "").replace(" ", "").replace(",", "."))
         except:
-            valor_txt = f"R$ {valor}"
+            await ctx.send("Valor inválido! Ex: `!pix @pessoa 23.00`", delete_after=10)
+            return
+    valor_txt = f"R$ {valor_float:.2f}".replace(".", ",")
+    copia_cola = gerar_pix_copia_cola(chave_pix, "MARCOS VINICIOS", "SAO PAULO", valor_float)
     embed = discord.Embed(
         title="PAGAMENTO VIA PIX | SD MARKET",
         description=f"Olá, **{membro.mention}**! Para concluir seu pedido, realize o pagamento pelos dados abaixo:\n\n**Nome:** Marcos Vinicios\n**Banco:** Mercado Pago\n**Chave PIX:** `{chave_pix}`\n\n**💰 VALOR A PAGAR:**\n# {valor_txt}\n\n**Após o pagamento, envie o comprovante neste ticket e aguarde a confirmação de um atendente.**\n\n✦ **SD MARKET — Sua confiança, nossa prioridade.**",
         color=PRETO
     )
     embed.set_thumbnail(url=membro.display_avatar.url)
-    embed.set_footer(text="SD MARKET • Clique em Copiar Chave PIX para copiar")
-    await ctx.send(embed=embed, view=ViewPixCopiar(chave_pix))
+    embed.set_footer(text="SD MARKET • Clique em Copiar PIX Copia e Cola")
+    await ctx.send(embed=embed, view=ViewPixCopiaCola(copia_cola, chave_pix))
+
+# ===== DESCONTO =====
+@bot.command(name="desconto")
+async def cmd_desconto(ctx, porc: str = None):
+    try: await ctx.message.delete()
+    except: pass
+    if not ctx.channel.name.startswith("ticket-"):
+        await ctx.send("Use só dentro de um ticket!", delete_after=5)
+        return
+    if not is_equipe(ctx):
+        await ctx.send("Só a equipe pode usar!", delete_after=5)
+        return
+    if porc is None:
+        await ctx.send("Usa assim: `!desconto 5`  -> desconto de 5%", delete_after=10)
+        return
+    try:
+        porc_float = float(porc.replace("%", "").replace(",", "."))
+    except:
+        await ctx.send("Coloca só o número! Ex: `!desconto 5`", delete_after=10)
+        return
+    dados = info_ticket.get(ctx.channel.id, {})
+    if not dados.get("quantidade"):
+        await ctx.send("Não achei o pedido desse ticket!", delete_after=10)
+        return
+    resultado = calcular_valor_base(dados.get("quantidade"), dados.get("metodo"))
+    if not resultado:
+        await ctx.send("Não consegui ler a quantidade! Ex: 1000 Robux", delete_after=10)
+        return
+    qtd, valor_base, nome_metodo = resultado
+    desconto_valor = valor_base * (porc_float / 100)
+    valor_final = valor_base - desconto_valor
+    dados["valor"] = f"{valor_final:.2f}".replace(".", ",")
+    dados["valor_float"] = valor_final
+    dados["desconto"] = True
+    dados["desconto_porc"] = porc_float
+    dados["valor_base"] = valor_base
+    info_ticket[ctx.channel.id] = dados
+    embed = discord.Embed(
+        title="DESCONTO APLICADO | SD MARKET",
+        description=f"✦ Desconto aplicado com sucesso!\n\n**Pedido:** {qtd} Robux via {nome_metodo}\n**Valor normal:** R$ {valor_base:.2f}".replace(".", ",") + f"\n**Desconto:** {porc_float:.0f}% (- R$ {desconto_valor:.2f}".replace(".", ",") + ")\n\n**💰 VALOR FINAL:**\n# R$ " + f"{valor_final:.2f}".replace(".", ",") + f"\n\n➤ Agora é só usar `!pix` que já vai com esse valor!\n\n──── ✦\nSD MARKET",
+        color=PRETO
+    )
+    await ctx.send(embed=embed)
+
+# ===== VENDAS / APROVADO =====
+@bot.command(name="aprovado")
+async def cmd_aprovado(ctx, *args):
+    try: await ctx.message.delete()
+    except: pass
+    if not is_equipe(ctx):
+        await ctx.send("Só a equipe pode usar!", delete_after=5)
+        return
+    dados = info_ticket.get(ctx.channel.id, {})
+    membro = ctx.message.mentions[0] if ctx.message.mentions else dados.get("cliente_obj", ctx.author)
+    resto = [a for a in args if not a.startswith("<@")]
+    if len(resto) >= 2:
+        valor = resto[-1]
+        metodo = resto[-2]
+        quantidade = " ".join(resto[:-2]) if len(resto) > 2 else dados.get("quantidade", "Robux")
+    else:
+        quantidade = dados.get("quantidade", "Robux")
+        metodo = dados.get("metodo", "VIA GRUPO")
+        valor = dados.get("valor_float", dados.get("valor", "0"))
+    try:
+        valor_float = float(str(valor).replace("R$", "").replace(" ", "").replace(",", "."))
+        valor_txt = f"R$ {valor_float:.2f}".replace(".", ",")
+    except:
+        valor_txt = str(valor)
+    canal_vendas = bot.get_channel(CANAL_VENDAS)
+    if canal_vendas is None:
+        await ctx.send("Não achei o canal de vendas!", delete_after=10)
+        return
+    pedido_id = str(uuid.uuid4())
+    payment_id = str(random.randint(1900000000000, 1999999999999))
+    embed = discord.Embed(
+        title="Compra aprovada com sucesso",
+        description=f"**Produtos adquiridos**\n`1x - {quantidade} - {str(metodo).upper()}`\n\n**Valor pago**\n{valor_txt}\n\n**Avaliação**\nNenhuma avaliação\n\nPedido: {pedido_id} | Payment: {payment_id} | Hoje às {discord.utils.utcnow().strftime('%I:%M %p')}",
+        color=PRETO
+    )
+    embed.set_author(name=membro.display_name, icon_url=membro.display_avatar.url)
+    embed.set_thumbnail(url=membro.display_avatar.url)
+    await canal_vendas.send(content=f"{membro.mention}", embed=embed)
+    await ctx.send(f"Postado em <#{CANAL_VENDAS}> marcando {membro.mention}! ✅", delete_after=10)
+
+@bot.command(name="venda")
+async def cmd_venda(ctx, *args):
+    await cmd_aprovado(ctx, *args)
 
 @bot.command(name="pago")
 async def cmd_pago(ctx):
@@ -729,8 +880,19 @@ class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
             "cliente_obj": interaction.user
         }
         embed_boas = discord.Embed(
-            title="TICKET ABERTO | SD MARKET",
-            description=f"✦ Olá {interaction.user.mention}, seu ticket foi aberto!\n\n➤ **Método:** {self.metodo.value}\n➤ **Nick:** {self.nick.value}\n➤ **Quantidade:** {self.quantidade.value}\n\n➤ Fique à vontade para mandar mensagem, a equipe já vai te atender.\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.",
+            title="➜ TICKET DE COMPRA | SD MARKET",
+            description=(
+                f"Seja bem-vindo(a), {interaction.user.mention}!\n"
+                f"Seu ticket foi aberto para **{self.quantidade.value}** via **{self.metodo.value}**.\n\n"
+                "**✦ Antes de pedir:**\n"
+                "• **# preços** — tabela de valores\n"
+                "• **# calculadora** — simule o valor dos Robux\n"
+                "• **# suporte** — dúvidas e ajuda\n\n"
+                "Aguarde um atendente, nossa equipe já vai te atender.\n\n"
+                "───── ✦\n"
+                "**SD MARKET**\n"
+                "*Sua confiança, nossa prioridade.*"
+            ),
             color=PRETO
         )
         embed_boas.set_thumbnail(url=interaction.user.display_avatar.url)
@@ -790,8 +952,19 @@ async def setup(ctx):
             try: await m.delete()
             except: pass
         embed_ticket = discord.Embed(
-            title="TICKET DE COMPRA | SD MARKET",
-            description="✦ Olá! Bem-vindo(a) à SD MARKET!\nÉ um prazer ter você por aqui!\n\n➤ Consulte os valores e faça sua compra de forma rápida e segura.\n➤ Escolha a opção abaixo para abrir seu ticket.\n\n**Robux por Game Pass**\n➤ Roblox fica com 30% - você recebe 70%\n\n**Robux via Plus**\n➤ Sem taxa - você recebe 100%\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.",
+            title="➜ TICKET DE COMPRA | SD MARKET",
+            description=(
+                "Seja bem-vindo(a) à **SD MARKET**!\n"
+                "Selecione o produto abaixo e aguarde um atendente.\n\n"
+                "**✦ Antes de pedir:**\n"
+                "• **# preços** — tabela de valores\n"
+                "• **# calculadora** — simule o valor dos Robux\n"
+                "• **# suporte** — dúvidas e ajuda\n\n"
+                "Após a confirmação do pedido, nossa equipe dará continuidade e fará sua entrega dentro do prazo.\n\n"
+                "───── ✦\n"
+                "**SD MARKET**\n"
+                "*Sua confiança, nossa prioridade.*"
+            ),
             color=PRETO
         )
         embed_ticket.set_image(url=LINK_BANNER_COMPRE)
@@ -822,6 +995,6 @@ async def on_ready():
     bot.add_view(ViewAtendimento())
     bot.add_view(ViewSorteio())
     bot.add_view(ViewPainelSorteio())
-    bot.add_view(ViewPixCopiar(CHAVE_PIX_PADRAO))
+    bot.add_view(ViewPixCopiaCola("teste", CHAVE_PIX_PADRAO))
 
 bot.run(TOKEN)
