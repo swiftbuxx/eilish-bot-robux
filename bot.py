@@ -40,9 +40,9 @@ ID_ENTRADA = 1579246259229696000
 ID_CARGO_AVALIACAO_PENDENTE = 1581432635610374174
 CANAL_VENDAS = 1581421803882942626
 LINK_BANNER_ENTRADA = "https://cdn.discordapp.com/attachments/1577758128626208869/1579298368981565480/Cartao_de_luxo_Saint_DOr_em_prata_reluzente_1.png"
-LINK_BANNER_CALC = "https://cdn.discordapp.com/attachments/1581163900290990081/1581163929093283931/IMG_2464.jpg"
+LINK_BANNER_CALC = "https://i.imgur.com/i3Tv8Ks.png"
 LINK_FOTO_REGRAS = "https://cdn.discordapp.com/attachments/1573223104996581477/1579953878454239386/IMG_2364.jpg"
-LINK_BANNER_COMPRE = "https://cdn.discordapp.com/attachments/1581163900290990081/1581163948848320622/IMG_2465.jpg"
+LINK_BANNER_COMPRE = "https://i.imgur.com/2U9JpH4.png"
 CHAVE_PIX_PADRAO = "2bfc7241-5699-438c-9de5-81f3b931171e"
 QR_CODE_URL = "https://i.imgur.com/QRCODE.png"
 
@@ -491,7 +491,6 @@ async def cmd_clear(ctx, qtd: int = 10):
 async def cmd_limpar(ctx, qtd: int = 10):
     await cmd_clear(ctx, qtd)
 
-# ===== PIX - SÓ BOTÃO COPIAR CHAVE, SEM ASPAS, SEM QR =====
 class ViewPixCopiaCola(discord.ui.View):
     def __init__(self, copia_cola, chave_pix):
         super().__init__(timeout=None)
@@ -540,7 +539,6 @@ async def cmd_pix(ctx, *args):
     embed.set_footer(text="SD MARKET • Clique em Copiar Chave PIX")
     await ctx.send(embed=embed, view=ViewPixCopiaCola(copia_cola, chave_pix))
 
-# ===== DESCONTO =====
 @bot.command(name="desconto")
 async def cmd_desconto(ctx, porc: str = None):
     try: await ctx.message.delete()
@@ -583,7 +581,6 @@ async def cmd_desconto(ctx, porc: str = None):
     )
     await ctx.send(embed=embed)
 
-# ===== VENDAS / APROVADO =====
 @bot.command(name="aprovado")
 async def cmd_aprovado(ctx, *args):
     try: await ctx.message.delete()
