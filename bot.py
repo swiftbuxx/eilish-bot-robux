@@ -960,6 +960,61 @@ async def on_command_error(ctx, error):
 async def cmd_teste(ctx):
     await ctx.send(f"Bot tá funcionando! Oi {ctx.author.mention}")
 
+@bot.command(name="compre")
+async def cmd_compre(ctx):
+    if ctx.author.id != ID_DONO:
+        await ctx.send("❌ Só o dono pode usar!", delete_after=5)
+        return
+    try: await ctx.message.delete()
+    except: pass
+    canal_compre = bot.get_channel(ID_COMPRE)
+    if not canal_compre:
+        await ctx.send(f"Não achei o canal {ID_COMPRE}!", delete_after=10)
+        return
+    async for m in canal_compre.history(limit=20):
+        try: await m.delete()
+        except: pass
+    embed_ticket = discord.Embed(
+        title="➜ TICKET DE COMPRA | SD MARKET",
+        description=(
+            "Seja bem-vindo(a) à **SD MARKET**!\n"
+            "Selecione o produto abaixo e aguarde um atendente.\n\n"
+            "**✦ Antes de pedir:**\n"
+            "• **# preços** — tabela de valores\n"
+            "• **# calculadora** — simule o valor dos Robux\n"
+            "• **# suporte** — dúvidas e ajuda\n\n"
+            "Após a confirmação do pedido, nossa equipe dará continuidade e fará sua entrega dentro do prazo.\n\n"
+            "───── ✦\n"
+            "**SD MARKET**\n"
+            "*Sua confiança, nossa prioridade.*"
+        ),
+        color=PRETO
+    )
+    embed_ticket.set_image(url=LINK_BANNER_COMPRE)
+    embed_ticket.set_footer(text="SD MARKET • Copyright - Todos os direitos reservados")
+    await canal_compre.send(embed=embed_ticket, view=ViewPainelCompra())
+    await ctx.send(f"Ticket enviado para {canal_compre.mention}!", delete_after=5)
+
+@bot.command(name="call")
+async def cmd_call(ctx):
+    if ctx.author.id != ID_DONO:
+        await ctx.send("❌ Só o dono pode usar!", delete_after=5)
+        return
+    canal = bot.get_channel(ID_CALL_FIXA)
+    if not canal:
+        await ctx.send(f"Não achei a call {ID_CALL_FIXA}! Vê se o ID tá certo.", delete_after=10)
+        return
+    await ctx.send(f"Tentando entrar em {canal.mention} - tipo: {canal.type} - olha o log do Render!", delete_after=10)
+    try:
+        if bot.voice_client is None:
+            await canal.connect()
+        else:
+            await bot.voice_client.move_to(canal)
+        await ctx.send("✅ Entrei na call!", delete_after=10)
+    except Exception as e:
+        await ctx.send(f"❌ Erro pra entrar: `{e}`", delete_after=15)
+        print(f"❌ ERRO CALL TESTE: {e}")
+
 @bot.command()
 async def setup(ctx):
     if ctx.author.id != ID_DONO:
