@@ -6,11 +6,17 @@ import asyncio
 import random
 import re
 import uuid
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from flask import Flask
 from threading import Thread
 
 PRETO = 0x000000
 TOKEN = os.getenv("DISCORD_TOKEN")
+TZ_BR = ZoneInfo("America/Sao_Paulo")
+
+def agora_br():
+    return datetime.now(TZ_BR).strftime("%d/%m/%Y às %H:%M")
 
 app = Flask('')
 @app.route('/')
@@ -39,12 +45,14 @@ ID_AVALIACAO = 1577757991648624700
 ID_ENTRADA = 1579246259229696000
 ID_CARGO_AVALIACAO_PENDENTE = 1581432635610374174
 CANAL_VENDAS = 1581421803882942626
+ID_CALL_FIXA = 1583270515793993728
 LINK_BANNER_ENTRADA = "https://cdn.discordapp.com/attachments/1577758128626208869/1579298368981565480/Cartao_de_luxo_Saint_DOr_em_prata_reluzente_1.png"
 LINK_BANNER_CALC = "https://i.imgur.com/i3Tv8Ks.png"
-LINK_FOTO_REGRAS = "https://cdn.discordapp.com/attachments/1573223104996581477/1579953878454239386/IMG_2364.jpg"
+LINK_FOTO_REGRAS = "https://cdn.discordapp.com/attachments/1571577834479165581/1583265891184025670/Banner_Futurista_Saint_Regras_1.png?ex=6b25c2c4&is=6b247144&hm=17d92134f381934cb5eb236cd23a5883837124f3a1d3b4f4cf8048d1e1279295"
 LINK_BANNER_COMPRE = "https://i.imgur.com/2U9JpH4.png"
 CHAVE_PIX_PADRAO = "2bfc7241-5699-438c-9de5-81f3b931171e"
 QR_CODE_URL = "https://i.imgur.com/QRCODE.png"
+LINK_PRINT_ENTREGA = "https://i.imgur.com/QRCODE.png"
 
 EMOJI_TICKET = "<:ticket:1580417366867845321>"
 EMOJI_PIX = "<:comprapix:1580366881716576348>"
@@ -56,6 +64,7 @@ TABELA_GAMEPASS_SEM_TAXA = {100: 3.70, 200: 7.40, 300: 11.10, 400: 14.80, 500: 1
 TABELA_PLUS = {100: 4.80, 200: 9.60, 300: 14.40, 400: 19.20, 500: 24.00, 600: 28.80, 700: 33.60, 800: 38.40, 900: 43.20, 1000: 48.00}
 
 info_ticket = {}
+mensagens_pendentes = {}
 sorteios_ativos = {}
 atendimento_assumido = {}
 
@@ -118,25 +127,20 @@ def calcular_valor_base(qtd_txt, metodo_txt):
         nome_metodo = "Plus"
     return qtd, valor, nome_metodo
 
-async def enviar_para_entrega(nick, qtd_robux, valor_pago, usou_desconto, via, link_print, cliente_mention="", cliente_obj=None):
+async def enviar_para_entrega(nick, qtd_robux, valor_pago, usou_desconto, via, link_print, cliente_mention="", cliente_obj=None, ticket_id=None, ticket_mention=""):
     canal = bot.get_channel(ID_ATENDIMENTO)
     if not canal:
         return
-    desconto_texto = "Sim - desconto aplicado." if usou_desconto else "Não - sem desconto."
     via = (via or "").upper().strip()
-    if via == "PASS" or "GAME" in via:
+    if "GAME" in via or via == "PASS":
         via_texto = "Via Game Pass"
     elif "PLUS" in via:
         via_texto = "Via Plus"
     else:
         via_texto = f"{via}"
-    if link_print and link_print.startswith("http"):
-        comprovante_txt = f"[Clique para ver o comprovante]({link_print})"
-    else:
-        comprovante_txt = "Não enviado - verificar a confirmação diretamente no ticket."
     embed = discord.Embed(
-        title="PEDIDO PENDENTE DE ENTREGA | SD MARKET",
-        description=f"✦ Um novo pedido está aguardando entrega. Confira as informações:\n\n**1. CLIENTE:**\n{nick} {cliente_mention}\n\n**2. QUANTIDADE DE ROBUX:**\n{qtd_robux} Robux\n\n**3. VALOR PAGO:**\nR$ {valor_pago}\n\n**4. MÉTODO DE PAGAMENTO:**\n{via_texto}\n\n**5. DESCONTO:**\n{desconto_texto}\n\n**6. COMPROVANTE:**\n{comprovante_txt}\n\n──── ✦\n\n**STATUS: AGUARDANDO ENTREGA**\n\n**SD MARKET - Transparência, segurança e compromisso em cada negociação.**",
+        title="⏳ Pedido pendente",
+        description=f"⏳ **Pedido pendente no ticket {ticket_mention} - a pagar**\n\n**Cliente:** {nick} {cliente_mention}\n**Pedido:** {qtd_robux} Robux {via_texto}\n**Valor:** R$ {valor_pago}",
         color=PRETO
     )
     if cliente_obj is not None:
@@ -144,7 +148,9 @@ async def enviar_para_entrega(nick, qtd_robux, valor_pago, usou_desconto, via, l
             embed.set_thumbnail(url=cliente_obj.display_avatar.url)
         except:
             pass
-    await canal.send(embed=embed)
+    msg = await canal.send(embed=embed)
+    if ticket_id:
+        mensagens_pendentes[ticket_id] = msg.id
 
 class ModalGamePass(discord.ui.Modal, title="Robux por Game Pass"):
     qtd = discord.ui.TextInput(label="Quantos Robux? (100, 200, 300...)", placeholder="Ex: 100", max_length=6)
@@ -231,7 +237,6 @@ async def on_message(message):
         if cargo and cargo in message.author.roles:
             try:
                 await message.author.remove_roles(cargo)
-                print(f"✅ Cargo de avaliar removido de {message.author} - ele avaliou!")
             except Exception as e:
                 print(f"❌ ERRO ao tirar cargo de avaliar de {message.author}: {e}")
         try:
@@ -246,6 +251,17 @@ async def on_message(message):
 
 @bot.event
 async def on_member_join(member):
+    cargo_membro = discord.utils.get(member.guild.roles, name="Membro")
+    if not cargo_membro:
+        try:
+            cargo_membro = await member.guild.create_role(name="Membro")
+        except:
+            cargo_membro = None
+    if cargo_membro:
+        try:
+            await member.add_roles(cargo_membro)
+        except:
+            pass
     canal_entrada = bot.get_channel(ID_ENTRADA)
     if not canal_entrada:
         return
@@ -278,7 +294,7 @@ async def on_guild_channel_create(channel):
         return
     if channel.id in [ID_CATEGORIA_PAGAMENTO, ID_CATEGORIA_ENTREGA, ID_REGRAS, ID_ENTRADA, ID_TERMOS, ID_SORTEIO, ID_PAINEL_SORTEIO]:
         return
-    if channel.name.startswith("ticket-"):
+    if channel.name.startswith("ticket-") or channel.name.startswith("entrega-"):
         return
     try:
         await channel.edit(sync_permissions=False)
@@ -437,6 +453,17 @@ async def mover_para_entrega(channel):
     if channel.id in info_ticket:
         info_ticket[channel.id]["status"] = "COMPROU"
         info_ticket[channel.id]["status_texto"] = "Cliente comprou"
+    dados = info_ticket.get(channel.id, {})
+    qtd_txt = dados.get("quantidade", "Não informado")
+    metodo_txt = dados.get("metodo", "Não informado")
+    try:
+        numeros = re.findall(r"\d+", str(qtd_txt))
+        qtd_num = numeros[0] if numeros else "0"
+        metodo_limpo = "via-plus" if "PLUS" in str(metodo_txt).upper() else "via-gamepass"
+        novo_nome = f"entrega-{qtd_num}-robux-{metodo_limpo}"
+        await channel.edit(name=novo_nome)
+    except:
+        pass
     categoria_entrega = bot.get_channel(ID_CATEGORIA_ENTREGA)
     if categoria_entrega:
         try:
@@ -447,9 +474,6 @@ async def mover_para_entrega(channel):
         await channel.purge(limit=100)
     except:
         pass
-    dados = info_ticket.get(channel.id, {})
-    qtd_txt = dados.get("quantidade", "Não informado")
-    metodo_txt = dados.get("metodo", "Não informado")
     embed = discord.Embed(
         title="PAGAMENTO CONFIRMADO | SD MARKET",
         description=f"✦ Seu pagamento foi confirmado com sucesso!\n\n**ROBUX:** {qtd_txt}\n\n**MÉTODO:** {metodo_txt}\n\n➤ Aguarde enquanto um moderador realiza o pagamento dos seus Robux.\n➤ Seu pedido já está sendo processado pela nossa equipe.\n➤ Assim que a entrega for concluída, avisaremos neste mesmo ticket.\n\n──── ✦",
@@ -463,6 +487,19 @@ async def mover_para_entrega(channel):
         except:
             pass
     await channel.send(embed=embed)
+    canal_atend = bot.get_channel(ID_ATENDIMENTO)
+    msg_id = mensagens_pendentes.get(channel.id)
+    if canal_atend and msg_id:
+        try:
+            msg = await canal_atend.fetch_message(msg_id)
+            embed_pago = discord.Embed(
+                title="✅ Pedido pago",
+                description=f"✅ **Pedido no ticket {channel.mention} - PAGO**\n\n**Cliente:** {dados.get('nick','')} {dados.get('cliente_mention','')}\n**Pedido:** {qtd_txt} Robux {metodo_txt}",
+                color=0x00FF00
+            )
+            await msg.edit(embed=embed_pago)
+        except:
+            pass
     if dados:
         await enviar_para_entrega(
             nick=dados.get("nick", "Não informado"),
@@ -470,9 +507,11 @@ async def mover_para_entrega(channel):
             valor_pago=dados.get("valor", "A confirmar"),
             usou_desconto=dados.get("desconto", False),
             via=dados.get("metodo", "Não informado"),
-            link_print=dados.get("print_link", "Sem print - confirmar no ticket"),
+            link_print=dados.get("print_link", "Sem print"),
             cliente_mention=dados.get("cliente_mention", ""),
-            cliente_obj=dados.get("cliente_obj", None)
+            cliente_obj=dados.get("cliente_obj", None),
+            ticket_id=channel.id,
+            ticket_mention=channel.mention
         )
 
 @bot.command(name="clear")
@@ -597,22 +636,30 @@ async def cmd_aprovado(ctx, *args):
         quantidade = " ".join(resto[:-2]) if len(resto) > 2 else dados.get("quantidade", "Robux")
     else:
         quantidade = dados.get("quantidade", "Robux")
-        metodo = dados.get("metodo", "VIA GRUPO")
-        valor = dados.get("valor_float", dados.get("valor", "0"))
+        metodo = dados.get("metodo", "PLUS")
+        valor = dados.get("valor_float", dados.get("valor", None))
+    valor_float = None
     try:
         valor_float = float(str(valor).replace("R$", "").replace(" ", "").replace(",", "."))
-        valor_txt = f"R$ {valor_float:.2f}".replace(".", ",")
+        if valor_float == 0:
+            raise ValueError
     except:
-        valor_txt = str(valor)
+        calc = calcular_valor_base(quantidade, metodo)
+        if calc:
+            qtd_num, valor_float, nome_metodo = calc
+        else:
+            valor_float = 0.0
+    valor_txt = f"R$ {valor_float:.2f}".replace(".", ",")
     canal_vendas = bot.get_channel(CANAL_VENDAS)
     if canal_vendas is None:
         await ctx.send("Não achei o canal de vendas!", delete_after=10)
         return
     pedido_id = str(uuid.uuid4())
     payment_id = str(random.randint(1900000000000, 1999999999999))
+    data_certa = agora_br()
     embed = discord.Embed(
         title="Compra aprovada com sucesso",
-        description=f"**Produtos adquiridos**\n`1x - {quantidade} - {str(metodo).upper()}`\n\n**Valor pago**\n{valor_txt}\n\n**Avaliação**\nNenhuma avaliação\n\nPedido: {pedido_id} | Payment: {payment_id} | Hoje às {discord.utils.utcnow().strftime('%I:%M %p')}",
+        description=f"**Produtos adquiridos**\n`1x - {quantidade} - {str(metodo).upper()}`\n\n**Valor pago**\n{valor_txt}\n\n**Avaliação**\nNenhuma avaliação\n\nPedido: {pedido_id} | Payment: {payment_id} | {data_certa}",
         color=PRETO
     )
     embed.set_author(name=membro.display_name, icon_url=membro.display_avatar.url)
@@ -644,7 +691,7 @@ async def cmd_pagamento(ctx):
 async def cmd_entregue(ctx, membro: discord.Member = None, quantidade: str = None, valor: str = None, pedido_id: str = None):
     try: await ctx.message.delete()
     except: pass
-    if not ctx.channel.name.startswith("ticket-"):
+    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("entrega-"):
         await ctx.send("Use só dentro de um ticket!", delete_after=5)
         return
     if not is_equipe(ctx):
@@ -667,9 +714,14 @@ async def cmd_entregue(ctx, membro: discord.Member = None, quantidade: str = Non
     else:
         detalhe_pv = f"Seu pedido foi entregue com sucesso."
         detalhe_ticket = f"**Número do pedido:** #{pedido_id}"
-    texto_pv = f"**PEDIDO ENTREGUE | SD MARKET**\n\n✦ Olá, **{membro.name}**,\n\n➤ {detalhe_pv}\n\n──── ✦\nAgradecemos pela preferência e pela confiança.\n\nSe possível, deixe sua avaliação em <#{ID_AVALIACAO}>. Sua opinião é muito importante para nós.\n\nSD MARKET\nSua confiança, nossa prioridade."
+    embed_pv = discord.Embed(
+        title="PEDIDO ENTREGUE | SD MARKET",
+        description=f"✦ Olá, **{membro.name}**,\n\n➤ {detalhe_pv}\n\n──── ✦\nAgradecemos pela preferência e pela confiança.\n\nSe possível, deixe sua avaliação em <#{ID_AVALIACAO}>. Sua opinião é muito importante para nós.\n\nSD MARKET\nSua confiança, nossa prioridade.",
+        color=PRETO
+    )
+    embed_pv.set_image(url=LINK_PRINT_ENTREGA)
     try:
-        await membro.send(texto_pv)
+        await membro.send(embed=embed_pv)
     except:
         pass
     embed = discord.Embed(title="PEDIDO ENTREGUE | SD MARKET", description=f"✦ {membro.mention} seu pedido foi concluído!\n\n➤ {detalhe_ticket}\n\n──── ✦\nObrigado por comprar na SD MARKET!\n\nSe puder, deixe sua avaliação em <#{ID_AVALIACAO}>\n\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
@@ -680,12 +732,9 @@ async def cmd_entregue(ctx, membro: discord.Member = None, quantidade: str = Non
     if cargo:
         try:
             await membro.add_roles(cargo)
-            print(f"✅ Cargo de avaliar DADO para {membro}")
         except Exception as e:
             print(f"❌ ERRO ao dar cargo de avaliar para {membro}: {e}")
-            await ctx.send(f"⚠️ Não consegui dar o cargo de avaliar pra {membro.mention}! Vê se meu cargo tá acima dele nas configurações.", delete_after=15)
-    else:
-        print(f"❌ Cargo de avaliar ID {ID_CARGO_AVALIACAO_PENDENTE} não achado!")
+            await ctx.send(f"⚠️ Não consegui dar o cargo de avaliar pra {membro.mention}!", delete_after=15)
 
 @bot.command(name="entregar")
 async def cmd_entregar(ctx, membro: discord.Member = None, quantidade: str = None, valor: str = None, pedido_id: str = None):
@@ -699,7 +748,7 @@ async def cmd_entreguei(ctx, membro: discord.Member = None, quantidade: str = No
 async def cmd_fechar(ctx, *, motivo: str = None):
     try: await ctx.message.delete()
     except: pass
-    if not ctx.channel.name.startswith("ticket-"):
+    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("entrega-"):
         await ctx.send("Use só dentro de um ticket!", delete_after=5)
         return
     if not is_equipe(ctx):
@@ -720,14 +769,6 @@ async def cmd_fechar(ctx, *, motivo: str = None):
             status, status_texto = "NÃO COMPROU", "Cliente não comprou"
         else:
             status, status_texto = "ABRIU E FECHOU", "Cliente abriu e fechou sem comprar"
-    if status != "COMPROU":
-        cliente = dados.get("cliente", "Não registrado")
-        pedido = dados.get("pedido", "Não registrado")
-        canal_atend = bot.get_channel(ID_ATENDIMENTO)
-        if canal_atend:
-            embed_resumo = discord.Embed(title="RESUMO DO TICKET | SD MARKET", description=f"✦ Ticket finalizado!\n\n➤ **Cliente:** {cliente}\n➤ **Pedido:** {pedido}\n➤ **Status:** {status_texto}\n➤ **Fechado por:** {ctx.author.mention}\n➤ **Canal:** {ctx.channel.name}\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
-            embed_resumo.set_footer(text=f"SD MARKET • Status: {status}")
-            await canal_atend.send(embed=embed_resumo)
     await ctx.send(f"Ticket será fechado em 5 segundos... Status: **{status}**")
     await asyncio.sleep(5)
     try: await ctx.channel.delete()
@@ -864,6 +905,13 @@ class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
         if not nome_canal:
             nome_canal = interaction.user.name
         canal = await guild.create_text_channel(f"ticket-{nome_canal}", category=categoria_pag, overwrites=overwrites)
+        calc = calcular_valor_base(self.quantidade.value, self.metodo.value)
+        if calc:
+            qtd_num, valor_float, nome_metodo = calc
+            valor_txt = f"{valor_float:.2f}".replace(".", ",")
+        else:
+            valor_float = 0.0
+            valor_txt = "A confirmar"
         info_ticket[canal.id] = {
             "cliente": f"{interaction.user.mention} ({self.nick.value})",
             "cliente_mention": interaction.user.mention,
@@ -871,7 +919,8 @@ class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
             "quantidade": self.quantidade.value,
             "metodo": self.metodo.value,
             "desconto": False,
-            "valor": "A confirmar",
+            "valor": valor_txt,
+            "valor_float": valor_float,
             "print_link": "Sem print - confirmar no ticket",
             "pedido": f"Nick: {self.nick.value} | Qtd: {self.quantidade.value} | Método: {self.metodo.value}",
             "cliente_obj": interaction.user
@@ -896,7 +945,7 @@ class ModalTicket(discord.ui.Modal, title="Pedido SD MARKET"):
         await canal.send(embed=embed_boas)
         canal_atend = bot.get_channel(ID_ATENDIMENTO)
         if canal_atend:
-            embed_atend = discord.Embed(title="TICKET ABERTO | SD MARKET", description=f"✦ Ticket aberto - aguardando atendimento.\n\n➤ **Cliente:** {interaction.user.mention}\n➤ **Nick:** {self.nick.value}\n➤ **Ticket:** {canal.mention}\n➤ **Qtd:** {self.quantidade.value} | **Método:** {self.metodo.value}\n\n──── ✦\nSD MARKET", color=PRETO)
+            embed_atend = discord.Embed(title="📩 Novo ticket aberto", description=f"📩 **Novo ticket aberto!** {canal.mention}\n\n➤ **Cliente:** {interaction.user.mention}\n➤ **Nick:** {self.nick.value}\n➤ **Qtd:** {self.quantidade.value} | **Método:** {self.metodo.value}", color=PRETO)
             embed_atend.set_thumbnail(url=interaction.user.display_avatar.url)
             await canal_atend.send(embed=embed_atend, view=ViewAtendimento())
         await interaction.response.send_message(f"Ticket criado! Vá para {canal.mention}", ephemeral=True)
@@ -930,7 +979,7 @@ async def setup(ctx):
             try: await m.delete()
             except: pass
         e1 = discord.Embed(title="✦ REGRAS OFICIAIS | SD MARKET", description="Seja muito bem-vindo(a) à **SD MARKET**!\n\nPara garantir um ambiente seguro, respeitoso e organizado, estabelecemos algumas diretrizes que devem ser respeitadas por todos os membros. A permanência em nosso servidor representa a concordância com as regras descritas abaixo.\n\n────── ✦ ──────\n\n**01. Respeito e Convivência**\n\nTodos os membros devem manter uma postura respeitosa e cordial dentro do servidor. Não serão tolerados comportamentos ofensivos, discriminação, racismo, homofobia, xenofobia, ameaças, provocações ou qualquer manifestação de preconceito e discurso de ódio.\n\n**02. Privacidade e Segurança**\n\nA privacidade de todos deve ser respeitada. É expressamente proibido divulgar, compartilhar ou expor informações pessoais de terceiros sem autorização. Qualquer tentativa de vazamento de dados, exposição ou violação de privacidade poderá resultar em banimento imediato.\n\n**03. Conteúdo Impróprio**\n\nNão será permitido o envio ou compartilhamento de conteúdos sexuais, explícitos, violentos ou inadequados. Essa restrição se aplica a mensagens, imagens, vídeos, nomes de usuário, apelidos e fotos de perfil, independentemente do canal utilizado.\n\n**04. Organização dos Canais**\n\nCada canal possui uma finalidade específica e deve ser utilizado corretamente. Não serão permitidos spam, flood, mensagens repetitivas ou qualquer comportamento que prejudique a organização do servidor. Dúvidas, solicitações e assuntos relacionados às compras devem ser direcionados aos canais apropriados.\n\n**05. Divulgação e Publicidade**\n\nÉ proibida a divulgação de lojas, servidores, comunidades, produtos ou serviços externos sem autorização prévia da administração. O compartilhamento de convites, propagandas ou mensagens promocionais não autorizadas poderá resultar na remoção do conteúdo e na aplicação de penalidades.\n\n**06. Compras e Responsabilidades**\n\nTodas as compras realizadas na SD MARKET estão sujeitas aos Termos de Compra estabelecidos pela loja. É responsabilidade do cliente ler e compreender as condições antes de realizar qualquer pagamento. Para evitar problemas, todas as negociações devem ocorrer pelos canais oficiais da loja. Em caso de dúvidas, atrasos ou dificuldades relacionadas a um pedido, o cliente deverá entrar em contato com a equipe por meio do suporte oficial.\n\n**07. Conduta com a Equipe**\n\nTodos os membros devem respeitar os administradores, moderadores e demais integrantes da equipe. Orientações da administração devem ser seguidas, e qualquer problema deverá ser comunicado de maneira educada e pelos canais adequados. É proibido se passar por integrantes da equipe ou utilizar indevidamente seus nomes e cargos.\n\n**08. Diretrizes do Discord**\n\nTodos os participantes devem cumprir os Termos de Serviço e as Diretrizes da Comunidade do Discord. A idade mínima exigida para utilizar a plataforma no Brasil é de 13 anos, respeitadas as demais exigências aplicáveis.\n\n**09. Penalidades e Medidas Disciplinares**\n\nO descumprimento de qualquer regra poderá resultar em advertência, silenciamento temporário (mute), expulsão do servidor (kick) ou banimento. A penalidade será determinada pela administração de acordo com a gravidade da infração, podendo casos mais sérios resultar em banimento imediato, sem necessidade de aviso prévio.\n\n────── ✦ ──────\n\n**CONSIDERAÇÕES FINAIS**\n\nA administração da SD MARKET reserva-se o direito de analisar situações não previstas nestas regras e aplicar as medidas necessárias para preservar a segurança, a organização e o bom funcionamento da comunidade.\n\nAs regras poderão ser atualizadas a qualquer momento, sendo responsabilidade de cada membro acompanhar possíveis alterações.\n\n**SD MARKET**\n*Sua confiança, nossa prioridade.*", color=PRETO)
-        e1.set_image(url=LINK_FOTO_REGRAS)
+        await canal_regras.send(LINK_FOTO_REGRAS)
         await canal_regras.send(embed=e1, view=ViewRegras())
     canal_termos = bot.get_channel(ID_TERMOS)
     if canal_termos:
@@ -983,6 +1032,36 @@ async def setup(ctx):
                     await m.delete()
             except: pass
 
+# --- BOT NA CALL E NÃO SAI MAIS ---
+async def manter_na_call():
+    await bot.wait_until_ready()
+    while True:
+        try:
+            canal = bot.get_channel(ID_CALL_FIXA)
+            if canal is not None:
+                if bot.voice_client is None:
+                    await canal.connect()
+                    print(f"✅ Entrei na call fixa: {canal.name}")
+                elif bot.voice_client.channel.id != ID_CALL_FIXA:
+                    await bot.voice_client.move_to(canal)
+                    print(f"✅ Voltei pra call fixa: {canal.name}")
+        except Exception as e:
+            print(f"❌ Erro ao entrar na call: {e}")
+        await asyncio.sleep(10)
+
+@bot.event
+async def on_voice_state_update(member, before, after):
+    if member.id == bot.user.id:
+        if after.channel is None:
+            print("Bot foi tirado da call, vou voltar...")
+            await asyncio.sleep(2)
+            canal = bot.get_channel(ID_CALL_FIXA)
+            if canal:
+                try:
+                    await canal.connect()
+                except:
+                    pass
+
 @bot.event
 async def on_ready():
     print(f"Bot online: {bot.user}")
@@ -993,5 +1072,6 @@ async def on_ready():
     bot.add_view(ViewSorteio())
     bot.add_view(ViewPainelSorteio())
     bot.add_view(ViewPixCopiaCola("teste", CHAVE_PIX_PADRAO))
+    bot.loop.create_task(manter_na_call())
 
 bot.run(TOKEN)
