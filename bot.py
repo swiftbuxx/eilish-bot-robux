@@ -31,6 +31,7 @@ Thread(target=run_flask, daemon=True).start()
 intents = discord.Intents.all()
 bot = commands.Bot(command_prefix="!", intents=intents)
 
+ID_DONO = 1268687547026903285
 ID_REGRAS = 1579181913690607709
 ID_TERMOS = 1576338560246620181
 ID_SORTEIO = 1579952146613407773
@@ -960,8 +961,10 @@ async def cmd_teste(ctx):
 
 @bot.command()
 async def setup(ctx):
-    if not ctx.author.guild_permissions.administrator:
-        await ctx.send("Você não tem permissão!", delete_after=5)
+    if ctx.author.id != ID_DONO:
+        await ctx.send("❌ Só o dono pode usar o !setup!", delete_after=5)
+        try: await ctx.message.delete()
+        except: pass
         return
     try: await ctx.message.delete()
     except: pass
@@ -1032,7 +1035,6 @@ async def setup(ctx):
                     await m.delete()
             except: pass
 
-# --- BOT NA CALL E NÃO SAI MAIS ---
 async def manter_na_call():
     await bot.wait_until_ready()
     while True:
