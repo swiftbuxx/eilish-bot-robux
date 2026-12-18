@@ -36,7 +36,7 @@ ID_REGRAS = 1579181913690607709
 ID_TERMOS = 1576338560246620181
 ID_SORTEIO = 1579952146613407773
 ID_PAINEL_SORTEIO = 1579960079166345378
-ID_COMPRE = 1577758207185522698
+ID_COMPRE = 1583300100229435525
 ID_CALC = 1577757952398331985
 ID_ATENDIMENTO = 1577758128626208869
 ID_ATENDENTE = 1577743073264279675
@@ -883,7 +883,7 @@ class ViewAtendimento(discord.ui.View):
         await interaction.message.edit(embed=novo, view=ViewAtendimento())
         await interaction.response.send_message("✅ Você passou o atendimento! Agora outro atendente pode assumir.", ephemeral=True)
 
-# --- SISTEMA DE TICKET NO CANAL 1577758207185522698 ---
+# --- SISTEMA DE TICKET NO CANAL NOVO 1583300100229435525 ---
 class ViewPainelCompra(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
