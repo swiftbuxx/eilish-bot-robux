@@ -40,8 +40,8 @@ ID_PAINEL_TICKET = 1583300100229435525
 ID_CALC = 1577757952398331985
 ID_ATENDIMENTO = 1577758128626208869
 ID_ATENDENTE = 1577743073264279675
-ID_CATEGORIA_TICKET = 1577759156516167690
-ID_CATEGORIA_ENTREGA = 1577759226523160597
+ID_CATEGORIA_TICKET = 1577759156516167690  # AGUARDANDO PAGAMENTO
+ID_CATEGORIA_ENTREGA = 1577759226523160597  # TICKET APROVADO
 ID_AVALIACAO = 1577757991648624700
 ID_ENTRADA = 1579246259229696000
 ID_CARGO_AVALIACAO_PENDENTE = 1581432635610374174
@@ -57,6 +57,8 @@ LINK_PRINT_ENTREGA = "https://i.imgur.com/QRCODE.png"
 EMOJI_PIX = "<:comprapix:1580366881716576348>"
 EMOJI_ROBUX = "<:robux:1580366805069734079>"
 ID_EMOJI_ROBUX = 1580366805069734079
+ID_EMOJI_AVALIACAO = 1583268786289512579
+EMOJI_AVALIACAO = "<:avaliacao:1583268786289512579>"
 
 TABELA_GAMEPASS_COM_TAXA = {100: 4.60, 200: 9.20, 300: 13.80, 400: 18.40, 500: 23.00, 600: 27.60, 700: 32.20, 800: 36.80, 900: 41.40, 1000: 46.00}
 TABELA_GAMEPASS_SEM_TAXA = {100: 3.70, 200: 7.40, 300: 11.10, 400: 14.80, 500: 18.50, 600: 22.20, 700: 25.90, 800: 29.60, 900: 33.30, 1000: 37.00}
@@ -121,6 +123,7 @@ async def enviar_pv(cliente_obj, embed):
     except:
         pass
 
+# ================= CALCULADORA =================
 class ModalGamePass(discord.ui.Modal, title="Robux por Game Pass"):
     qtd = discord.ui.TextInput(label="Quantos Robux? (100, 200, 300...)", placeholder="Ex: 100", max_length=6)
     async def on_submit(self, interaction: discord.Interaction):
@@ -175,6 +178,7 @@ async def calculadora(ctx):
     e1.set_image(url=LINK_BANNER_CALC)
     await ctx.send(embed=e1, view=ViewCalcUnificada())
 
+# ================= REGRAS =================
 class ViewRegras(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -189,23 +193,25 @@ class ViewRegras(discord.ui.View):
         await interaction.user.add_roles(cargo)
         await interaction.response.send_message("✅ Regras aceitas! Acesso liberado!", ephemeral=True)
 
+# ================= EVENTOS GERAIS =================
 @bot.event
 async def on_message(message):
     if message.author.bot:
         return
+    # AVALIAÇÃO: reage + tira o cargo
     if message.channel.id == ID_AVALIACAO:
         cargo = message.guild.get_role(ID_CARGO_AVALIACAO_PENDENTE)
         if cargo and cargo in message.author.roles:
             try:
-                await message.author.remove_roles(cargo)
+                await message.author.remove_roles(cargo, reason="Cliente avaliou - SD MARKET")
             except:
                 pass
         try:
-            emoji_robux = bot.get_emoji(ID_EMOJI_ROBUX)
-            if emoji_robux:
-                await message.add_reaction(emoji_robux)
+            emoji = bot.get_emoji(ID_EMOJI_AVALIACAO)
+            if emoji:
+                await message.add_reaction(emoji)
             else:
-                await message.add_reaction(EMOJI_ROBUX)
+                await message.add_reaction(EMOJI_AVALIACAO)
         except:
             pass
     await bot.process_commands(message)
@@ -251,7 +257,7 @@ async def on_guild_channel_create(channel):
         return
     if channel.id in [ID_CATEGORIA_TICKET, ID_CATEGORIA_ENTREGA, ID_REGRAS, ID_ENTRADA, ID_TERMOS, ID_SORTEIO, ID_PAINEL_SORTEIO]:
         return
-    if channel.name.startswith("ticket-") or channel.name.startswith("entrega-"):
+    if channel.name.startswith("ticket-") or channel.name.startswith("entrega-") or channel.name.startswith("aprovado-"):
         return
     try:
         await channel.edit(sync_permissions=False)
@@ -260,6 +266,7 @@ async def on_guild_channel_create(channel):
     except:
         pass
 
+# ================= SORTEIO =================
 def parse_tempo_sorteio(texto):
     texto = texto.lower().strip().replace(" ", "")
     if texto.isdigit():
@@ -428,7 +435,7 @@ async def cmd_clear(ctx, qtd: int = 10):
 async def cmd_limpar(ctx, qtd: int = 10):
     await cmd_clear(ctx, qtd)
 
-# ========== TICKET MENU - SEM SUPORTE ==========
+# ================= TICKET =================
 class ViewControleTicket(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -451,6 +458,12 @@ class ViewControleTicket(discord.ui.View):
         if discord.utils.get(interaction.user.roles, id=ID_ATENDENTE) is None and not interaction.user.guild_permissions.administrator:
             await interaction.response.send_message("Só a equipe pode assumir!", ephemeral=True)
             return
+        dados = info_ticket.get(interaction.channel.id, {})
+        if dados.get("atendente_id") and dados.get("atendente_id") != interaction.user.id:
+            await interaction.response.send_message("Esse ticket já foi assumido por outro atendente!", ephemeral=True)
+            return
+        dados["atendente_id"] = interaction.user.id
+        info_ticket[interaction.channel.id] = dados
         await interaction.response.send_message(f"✅ {interaction.user.mention} assumiu esse ticket!", ephemeral=False)
     @discord.ui.button(label="Pix", style=discord.ButtonStyle.secondary, emoji="💸", custom_id="btn_pix_ticket_novo")
     async def pix_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -466,10 +479,41 @@ class ViewControleTicket(discord.ui.View):
         embed = discord.Embed(title="PAGAMENTO VIA PIX | SD MARKET", description=f"Olá, **{dados.get('cliente_mention','')}**! Para concluir seu pedido, realize o pagamento:\n\n**Nome:** Marcos Vinicios\n**Banco:** Mercado Pago\n**Chave PIX:** `{CHAVE_PIX_PADRAO}`\n\n**💰 VALOR A PAGAR:**\n# {valor_txt}\n\n**Após o pagamento, envie o comprovante neste ticket.**\n\n✦ **SD MARKET — Sua confiança, nossa prioridade.**", color=PRETO)
         await interaction.response.send_message(embed=embed)
 
+class ViewAssumirAtendimento(discord.ui.View):
+    def __init__(self, canal_ticket_id):
+        super().__init__(timeout=None)
+        self.canal_ticket_id = canal_ticket_id
+    @discord.ui.button(label="Assumir Ticket", style=discord.ButtonStyle.success, emoji="👋", custom_id="btn_assumir_atendimento")
+    async def assumir(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if discord.utils.get(interaction.user.roles, id=ID_ATENDENTE) is None and not interaction.user.guild_permissions.administrator:
+            await interaction.response.send_message("Só a equipe pode assumir!", ephemeral=True)
+            return
+        dados = info_ticket.get(self.canal_ticket_id, {})
+        atendente_atual = dados.get("atendente_id")
+        if atendente_atual and atendente_atual != interaction.user.id:
+            atendente = interaction.guild.get_member(atendente_atual)
+            nome = atendente.mention if atendente else "outro atendente"
+            await interaction.response.send_message(f"❌ Esse ticket já foi assumido por {nome}!", ephemeral=True)
+            return
+        dados["atendente_id"] = interaction.user.id
+        dados["atendente_mention"] = interaction.user.mention
+        info_ticket[self.canal_ticket_id] = dados
+        button.disabled = True
+        button.label = f"Assumido por {interaction.user.display_name}"
+        button.style = discord.ButtonStyle.secondary
+        try:
+            await interaction.message.edit(view=self)
+        except:
+            pass
+        await interaction.response.send_message(f"✅ {interaction.user.mention} assumiu esse ticket!", ephemeral=False)
+        canal_ticket = interaction.guild.get_channel(self.canal_ticket_id)
+        if canal_ticket:
+            await canal_ticket.send(f"👋 {interaction.user.mention} assumiu seu atendimento e vai te ajudar agora!")
+
 class ModalCompraTicket(discord.ui.Modal, title="Comprar Robux - SD MARKET"):
     nick = discord.ui.TextInput(label="Seu Nick no Roblox", placeholder="Ex: user123", required=True)
-    quantidade = discord.ui.TextInput(label="Quantidade", placeholder="Ex: 1000 Robux", required=True)
-    metodo = discord.ui.TextInput(label="Método - Pass ou Plus?", placeholder="Ex: Game Pass ou Plus", required=True)
+    quantidade = discord.ui.TextInput(label="Quantidade", placeholder="Ex: 200 Robux", required=True)
+    metodo = discord.ui.TextInput(label="Método - Plus ou Game Pass?", placeholder="Ex: Plus", required=True)
     async def on_submit(self, interaction: discord.Interaction):
         guild = interaction.guild
         for ch in guild.text_channels:
@@ -489,50 +533,32 @@ class ModalCompraTicket(discord.ui.Modal, title="Comprar Robux - SD MARKET"):
         else:
             valor_float = 0.0
             valor_txt = "A confirmar"
-        info_ticket[canal.id] = {"cliente_mention": interaction.user.mention, "nick": self.nick.value, "quantidade": self.quantidade.value, "metodo": self.metodo.value, "valor": valor_txt, "valor_float": valor_float, "cliente_obj": interaction.user, "tipo": "COMPRA"}
-        embed = discord.Embed(title="🎫 TICKET DE COMPRA | SD MARKET", description=f"Seja bem-vindo(a), {interaction.user.mention}!\n\n**Nick:** {self.nick.value}\n**Pedido:** {self.quantidade.value} via {self.metodo.value}\n**Valor estimado:** R$ {valor_txt}\n\nAguarde um atendente, nossa equipe já vai te atender.\n\nUse os botões abaixo para gerenciar o ticket.", color=PRETO)
+            nome_metodo = self.metodo.value
+        info_ticket[canal.id] = {"cliente_mention": interaction.user.mention, "nick": self.nick.value, "quantidade": self.quantidade.value, "metodo": self.metodo.value, "valor": valor_txt, "valor_float": valor_float, "cliente_obj": interaction.user, "tipo": "COMPRA", "atendente_id": None}
+        embed = discord.Embed(title="🎫 TICKET DE COMPRA | SD MARKET", description=f"Obrigado por escolher a **SD MARKET**, {interaction.user.mention}! 💜\n\nÉ um prazer ter você aqui. Seu pedido foi registrado com sucesso, confira abaixo:\n\n**👤 Nick no Roblox:** {self.nick.value}\n**💎 Quantidade que você quer receber:** {self.quantidade.value} Robux\n**⚡ Método:** {nome_metodo}\n**💰 Valor a pagar:** R$ {valor_txt}\n\nAguarde um atendente, nossa equipe já vai te atender e gerar seu PIX.\n\nUse os botões abaixo para gerenciar o ticket.", color=PRETO)
         embed.set_thumbnail(url=interaction.user.display_avatar.url)
         await canal.send(embed=embed, view=ViewControleTicket())
-        embed_pv = discord.Embed(title="TICKET ABERTO | SD MARKET", description=f"✦ Olá, **{interaction.user.display_name}**!\n\nSeu ticket foi aberto!\n\n**Nick:** {self.nick.value}\n**Pedido:** {self.quantidade.value} via {self.metodo.value}\n**Valor estimado:** R$ {valor_txt}\n**Ticket:** {canal.mention}\n\n➤ Aguarde um atendente.\n\n──── ✦\nSD MARKET", color=PRETO)
+        embed_pv = discord.Embed(title="TICKET ABERTO | SD MARKET", description=f"✦ Olá, **{interaction.user.display_name}**!\n\nSeu ticket foi aberto!\n\n**Nick:** {self.nick.value}\n**Pedido:** {self.quantidade.value} via {nome_metodo}\n**Valor estimado:** R$ {valor_txt}\n**Ticket:** {canal.mention}\n\n➤ Aguarde um atendente.\n\n──── ✦\nSD MARKET", color=PRETO)
         await enviar_pv(interaction.user, embed_pv)
         canal_atend = bot.get_channel(ID_ATENDIMENTO)
         if canal_atend:
-            embed_atend = discord.Embed(title="📩 Novo ticket - COMPRA", description=f"📩 **Novo ticket!** {canal.mention}\n\n➤ **Cliente:** {interaction.user.mention}\n➤ **Nick:** {self.nick.value}\n➤ **Qtd:** {self.quantidade.value} | **Método:** {self.metodo.value} | **Valor:** R$ {valor_txt}", color=PRETO)
-            await canal_atend.send(embed=embed_atend)
+            embed_atend = discord.Embed(title="📩 Novo ticket - COMPRA", description=f"<@&{ID_ATENDENTE}> **Novo ticket!** {canal.mention}\n\n➤ **Cliente:** {interaction.user.mention}\n➤ **Nick:** {self.nick.value}\n➤ **Qtd:** {self.quantidade.value} Robux\n➤ **Método:** {nome_metodo}\n➤ **Valor:** R$ {valor_txt}\n\nClique em **Assumir Ticket** para travar o atendimento pra você!", color=PRETO)
+            await canal_atend.send(embed=embed_atend, view=ViewAssumirAtendimento(canal.id))
         await interaction.response.send_message(f"Ticket criado! Vá para {canal.mention}", ephemeral=True)
 
-class SelectTicketNovo(discord.ui.Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label="Comprar Robux", description="Abrir ticket para comprar Robux", emoji="🛒", value="comprar"),
-            discord.SelectOption(label="Dúvida / Parceria", description="Dúvida geral ou parceria", emoji="💬", value="duvida"),
-        ]
-        super().__init__(placeholder="Selecione o motivo do ticket...", min_values=1, max_values=1, options=options, custom_id="select_ticket_sem_suporte")
-    async def callback(self, interaction: discord.Interaction):
-        valor = self.values[0]
-        if valor == "comprar":
-            await interaction.response.send_modal(ModalCompraTicket())
-        else:
-            guild = interaction.guild
-            for ch in guild.text_channels:
-                if ch.topic and f"ID:{interaction.user.id}" in ch.topic:
-                    await interaction.response.send_message(f"Você já tem um ticket aberto: {ch.mention}", ephemeral=True)
-                    return
-            categoria = bot.get_channel(ID_CATEGORIA_TICKET)
-            overwrites = {guild.default_role: discord.PermissionOverwrite(read_messages=False), interaction.user: discord.PermissionOverwrite(read_messages=True, send_messages=True, attach_files=True), guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True)}
-            cargo = guild.get_role(ID_ATENDENTE)
-            if cargo:
-                overwrites[cargo] = discord.PermissionOverwrite(read_messages=True, send_messages=True)
-            canal = await guild.create_text_channel(f"ticket-{interaction.user.name.lower()}", category=categoria, overwrites=overwrites, topic=f"ID:{interaction.user.id} | Duvida")
-            info_ticket[canal.id] = {"cliente_mention": interaction.user.mention, "cliente_obj": interaction.user, "tipo": "DUVIDA"}
-            embed = discord.Embed(title="🎫 TICKET | SD MARKET", description=f"Seja bem-vindo(a), {interaction.user.mention}!\n\nFala aí sua dúvida ou proposta de parceria que a equipe já vai te atender!", color=PRETO)
-            await canal.send(embed=embed, view=ViewControleTicket())
-            await interaction.response.send_message(f"Ticket criado! Vá para {canal.mention}", ephemeral=True)
-
+# PAINEL SÓ COM COMPRAR ROBUX
 class ViewPainelTicketNovo(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-        self.add_item(SelectTicketNovo())
+    @discord.ui.button(label="Comprar Robux", style=discord.ButtonStyle.secondary, emoji="🛒", custom_id="btn_comprar_robux_unico")
+    async def comprar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(ModalCompraTicket())
+
+def embed_painel_ticket():
+    embed = discord.Embed(title="➜ TICKET DE COMPRA | SD MARKET", description="Seja bem-vindo(a) à **SD MARKET**!\nClique no botão abaixo para abrir seu ticket de compra e aguarde um atendente.\n\n**✦ Antes de pedir:**\n• **# preços** — tabela de valores\n• **# calculadora** — simule o valor dos Robux\n\n**🛒 Comprar Robux** — abrir ticket de compra\n\nApós a confirmação do pedido, nossa equipe dará continuidade e fará sua entrega dentro do prazo.\n\n───── ✦\n**SD MARKET**\n*Sua confiança, nossa prioridade.*", color=PRETO)
+    embed.set_image(url=LINK_BANNER_COMPRE)
+    embed.set_footer(text="SD MARKET • Copyright - Todos os direitos reservados")
+    return embed
 
 @bot.command(name="painelticket")
 async def cmd_painelticket(ctx):
@@ -549,10 +575,7 @@ async def cmd_painelticket(ctx):
             await m.delete()
         except:
             pass
-    embed = discord.Embed(title="➜ TICKET DE COMPRA | SD MARKET", description="Seja bem-vindo(a) à **SD MARKET**!\nSelecione abaixo o motivo do seu ticket e aguarde um atendente.\n\n**✦ Antes de pedir:**\n• **# preços** — tabela de valores\n• **# calculadora** — simule o valor dos Robux\n\n**🛒 Comprar Robux** — abrir ticket de compra\n**💬 Dúvida / Parceria** — dúvida geral\n\nApós a confirmação do pedido, nossa equipe dará continuidade e fará sua entrega dentro do prazo.\n\n───── ✦\n**SD MARKET**\n*Sua confiança, nossa prioridade.*", color=PRETO)
-    embed.set_image(url=LINK_BANNER_COMPRE)
-    embed.set_footer(text="SD MARKET • Copyright - Todos os direitos reservados")
-    await canal.send(embed=embed, view=ViewPainelTicketNovo())
+    await canal.send(embed=embed_painel_ticket(), view=ViewPainelTicketNovo())
     await ctx.send(f"Painel novo enviado aqui em {canal.mention}!", delete_after=5)
 
 @bot.command(name="compre")
@@ -571,7 +594,7 @@ class ViewPixCopiaCola(discord.ui.View):
 async def mover_para_entrega(channel):
     dados = info_ticket.get(channel.id, {})
     if channel.id in info_ticket:
-        info_ticket[channel.id]["status"] = "COMPROU"
+        info_ticket[channel.id]["status"] = "APROVADO"
     qtd_txt = dados.get("quantidade", "Não informado")
     metodo_txt = dados.get("metodo", "Não informado")
     valor_txt = dados.get("valor", "A confirmar")
@@ -580,29 +603,29 @@ async def mover_para_entrega(channel):
         numeros = re.findall(r"\d+", str(qtd_txt))
         qtd_num = numeros[0] if numeros else "0"
         metodo_limpo = "via-plus" if "PLUS" in str(metodo_txt).upper() else "via-gamepass"
-        novo_nome = f"entrega-{qtd_num}-robux-{metodo_limpo}"
+        novo_nome = f"aprovado-{qtd_num}-robux-{metodo_limpo}"
         await channel.edit(name=novo_nome)
     except:
         pass
-    categoria_entrega = bot.get_channel(ID_CATEGORIA_ENTREGA)
-    if categoria_entrega:
+    categoria_aprovado = bot.get_channel(ID_CATEGORIA_ENTREGA)
+    if categoria_aprovado:
         try:
-            await channel.edit(category=categoria_entrega)
+            await channel.edit(category=categoria_aprovado)
         except:
             pass
     try:
         await channel.purge(limit=100)
     except:
         pass
-    embed = discord.Embed(title="PAGAMENTO CONFIRMADO | SD MARKET", description=f"✦ Seu pagamento foi confirmado com sucesso!\n\n**ROBUX:** {qtd_txt}\n**MÉTODO:** {metodo_txt}\n**VALOR PAGO:** R$ {valor_txt}\n**DATA:** {agora_br()}\n\n➤ Aguarde enquanto um moderador realiza a entrega dos seus Robux.\n➤ Seu pedido já está sendo processado pela nossa equipe.\n➤ Assim que a entrega for concluída, avisaremos neste mesmo ticket e no seu PV.\n➤ Fique de olho no seu PV e neste canal, por favor aguarde.\n\n──── ✦", color=PRETO)
-    embed.set_footer(text="SD MARKET • Pagamento Confirmado • Aguarde a entrega")
+    embed = discord.Embed(title="✅ TICKET APROVADO | SD MARKET", description=f"✦ Seu pagamento foi confirmado com sucesso!\n\n**ROBUX:** {qtd_txt}\n**MÉTODO:** {metodo_txt}\n**VALOR PAGO:** R$ {valor_txt}\n**DATA:** {agora_br()}\n\n➤ Seu ticket foi **aprovado** e movido para a categoria de entregas.\n➤ Aguarde que um moderador irá realizar o pagamento dos seus Robux.\n➤ Não precisa mandar mensagem, é só aguardar.\n➤ Assim que for pago, avisaremos aqui e no seu PV.\n\n──── ✦", color=PRETO)
+    embed.set_footer(text="SD MARKET • Ticket Aprovado • Aguarde a entrega")
     if cliente_obj is not None:
         try:
             embed.set_thumbnail(url=cliente_obj.display_avatar.url)
         except:
             pass
     await channel.send(embed=embed)
-    embed_pv = discord.Embed(title="PAGAMENTO CONFIRMADO | SD MARKET", description=f"✦ Olá, **{cliente_obj.display_name if cliente_obj else ''}**!\n\nSeu pagamento foi confirmado!\n\n**ROBUX:** {qtd_txt}\n**MÉTODO:** {metodo_txt}\n**VALOR PAGO:** R$ {valor_txt}\n**DATA:** {agora_br()}\n\n➤ Por favor aguarde, sua entrega já está sendo processada.\n➤ Assim que a entrega for concluída, avisaremos aqui no seu PV e no ticket.\n➤ Não precisa mandar mensagem, é só aguardar.\n\n──── ✦\nSD MARKET", color=PRETO)
+    embed_pv = discord.Embed(title="✅ TICKET APROVADO | SD MARKET", description=f"✦ Olá, **{cliente_obj.display_name if cliente_obj else ''}**!\n\nSeu pagamento foi aprovado!\n\n**ROBUX:** {qtd_txt}\n**MÉTODO:** {metodo_txt}\n**VALOR PAGO:** R$ {valor_txt}\n\n➤ Aguarde um moderador pagar seus Robux.\n➤ Avisaremos quando for entregue.\n\n──── ✦\nSD MARKET", color=PRETO)
     await enviar_pv(cliente_obj, embed_pv)
 
 @bot.command(name="pix")
@@ -653,7 +676,7 @@ async def cmd_desconto(ctx, porc: str = None):
         await ctx.message.delete()
     except:
         pass
-    if not ctx.channel.name.startswith("ticket-"):
+    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("aprovado-"):
         await ctx.send("Use só dentro de um ticket!", delete_after=5)
         return
     if not is_equipe(ctx):
@@ -706,13 +729,50 @@ async def cmd_pago(ctx):
 async def cmd_pagamento(ctx):
     await cmd_pago(ctx)
 
+@bot.command(name="pagar")
+async def cmd_pagar(ctx, membro: discord.Member = None):
+    try:
+        await ctx.message.delete()
+    except:
+        pass
+    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("aprovado-") and not ctx.channel.name.startswith("entrega-"):
+        await ctx.send("Use só dentro de um ticket aprovado!", delete_after=5)
+        return
+    if not is_equipe(ctx):
+        await ctx.send("Só a equipe pode usar!", delete_after=5)
+        return
+    if membro is None:
+        dados_tmp = info_ticket.get(ctx.channel.id, {})
+        membro = dados_tmp.get("cliente_obj")
+        if membro is None:
+            await ctx.send("Marca a pessoa! `!pagar @pessoa`", delete_after=10)
+            return
+    dados_tmp = info_ticket.get(ctx.channel.id, {})
+    qtd_tmp = dados_tmp.get("quantidade", "")
+    metodo_tmp = dados_tmp.get("metodo", "")
+    val_tmp = dados_tmp.get("valor", "")
+    embed_pv = discord.Embed(title="💎 ROBUX PAGO | SD MARKET", description=f"✦ Olá, **{membro.display_name}**!\n\n➤ Seus **{qtd_tmp} Robux via {metodo_tmp}** foram pagos com sucesso!\n\n**Valor pago:** R$ {val_tmp}\n\nConfira no seu Roblox, pode demorar alguns minutos para aparecer.\n\nObrigado por comprar na SD MARKET!\n\nSe puder, deixe sua avaliação em <#{ID_AVALIACAO}>\n\nSD MARKET", color=PRETO)
+    await enviar_pv(membro, embed_pv)
+    embed = discord.Embed(title="💎 ROBUX PAGO | SD MARKET", description=f"✦ {membro.mention} seus Robux foram pagos!\n\n➤ **Produto:** {qtd_tmp} Robux via {metodo_tmp}\n➤ **Valor:** R$ {val_tmp}\n\nConfira no seu Roblox!\n\nObrigado por comprar na SD MARKET!\n\nSe puder, deixe sua avaliação em <#{ID_AVALIACAO}>", color=PRETO)
+    await ctx.send(embed=embed)
+    cargo = ctx.guild.get_role(ID_CARGO_AVALIACAO_PENDENTE)
+    if cargo:
+        try:
+            await membro.add_roles(cargo, reason="Aguardando avaliação - SD MARKET")
+        except:
+            pass
+
+@bot.command(name="robuxpago")
+async def cmd_robuxpago(ctx, membro: discord.Member = None):
+    await cmd_pagar(ctx, membro)
+
 @bot.command(name="entregue")
 async def cmd_entregue(ctx, membro: discord.Member = None):
     try:
         await ctx.message.delete()
     except:
         pass
-    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("entrega-"):
+    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("entrega-") and not ctx.channel.name.startswith("aprovado-"):
         await ctx.send("Use só dentro de um ticket!", delete_after=5)
         return
     if not is_equipe(ctx):
@@ -797,7 +857,7 @@ async def cmd_fechar(ctx):
         await ctx.message.delete()
     except:
         pass
-    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("entrega-"):
+    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("entrega-") and not ctx.channel.name.startswith("aprovado-"):
         await ctx.send("Use só dentro de um ticket!", delete_after=5)
         return
     if not is_equipe(ctx):
@@ -925,10 +985,7 @@ async def setup(ctx):
                 await m.delete()
             except:
                 pass
-        embed_ticket = discord.Embed(title="➜ TICKET DE COMPRA | SD MARKET", description="Seja bem-vindo(a) à **SD MARKET**!\nSelecione abaixo o motivo do seu ticket e aguarde um atendente.\n\n**✦ Antes de pedir:**\n• **# preços** — tabela de valores\n• **# calculadora** — simule o valor dos Robux\n\n**🛒 Comprar Robux** — abrir ticket de compra\n**💬 Dúvida / Parceria** — dúvida geral\n\nApós a confirmação do pedido, nossa equipe dará continuidade e fará sua entrega dentro do prazo.\n\n───── ✦\n**SD MARKET**\n*Sua confiança, nossa prioridade.*", color=PRETO)
-        embed_ticket.set_image(url=LINK_BANNER_COMPRE)
-        embed_ticket.set_footer(text="SD MARKET • Copyright - Todos os direitos reservados")
-        await canal_painel.send(embed=embed_ticket, view=ViewPainelTicketNovo())
+        await canal_painel.send(embed=embed_painel_ticket(), view=ViewPainelTicketNovo())
     canal_calc = bot.get_channel(ID_CALC)
     if canal_calc:
         async for m in canal_calc.history(limit=20):
@@ -990,6 +1047,7 @@ async def on_ready():
     bot.add_view(ViewSorteio())
     bot.add_view(ViewPainelSorteio())
     bot.add_view(ViewPixCopiaCola("teste", CHAVE_PIX_PADRAO))
+    bot.add_view(ViewAssumirAtendimento(0))
     bot.loop.create_task(manter_na_call())
 
 bot.run(TOKEN)
