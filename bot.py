@@ -63,9 +63,13 @@ ID_EMOJI_ROBUX = 1580366805069734079
 ID_EMOJI_AVALIACAO = 1583268786289512579
 EMOJI_AVALIACAO = "<:avaliacao:1583268786289512579>"
 
-TABELA_GAMEPASS_COM_TAXA = {100: 4.60, 200: 9.20, 300: 13.80, 400: 18.40, 500: 23.00, 600: 27.60, 700: 32.20, 800: 36.80, 900: 41.40, 1000: 46.00}
-TABELA_GAMEPASS_SEM_TAXA = {100: 3.70, 200: 7.40, 300: 11.10, 400: 14.80, 500: 18.50, 600: 22.20, 700: 25.90, 800: 29.60, 900: 33.30, 1000: 37.00}
-TABELA_PLUS = {100: 4.80, 200: 9.60, 300: 14.40, 400: 19.20, 500: 24.00, 600: 28.80, 700: 33.60, 800: 38.40, 900: 43.20, 1000: 48.00}
+# ================= PREÇOS NOVOS - DE 50 EM 50 =================
+# PLUS = PREÇOS DA PRINT (0.046 por Robux)
+TABELA_PLUS = {50: 2.30, 100: 4.60, 150: 6.90, 200: 9.20, 250: 11.50, 300: 13.80, 350: 16.10, 400: 18.40, 450: 20.70, 500: 23.00, 550: 25.30, 600: 27.60, 650: 29.90, 700: 32.20, 750: 34.50, 800: 36.80, 850: 39.10, 900: 41.40, 950: 43.70, 1000: 46.00}
+# GAME PASS COM TAXA - MANTIDO (0.046 por Robux)
+TABELA_GAMEPASS_COM_TAXA = {50: 2.30, 100: 4.60, 150: 6.90, 200: 9.20, 250: 11.50, 300: 13.80, 350: 16.10, 400: 18.40, 450: 20.70, 500: 23.00, 550: 25.30, 600: 27.60, 650: 29.90, 700: 32.20, 750: 34.50, 800: 36.80, 850: 39.10, 900: 41.40, 950: 43.70, 1000: 46.00}
+# GAME PASS SEM TAXA - MANTIDO (0.037 por Robux)
+TABELA_GAMEPASS_SEM_TAXA = {50: 1.85, 100: 3.70, 150: 5.55, 200: 7.40, 250: 9.25, 300: 11.10, 350: 12.95, 400: 14.80, 450: 16.65, 500: 18.50, 550: 20.35, 600: 22.20, 650: 24.05, 700: 25.90, 750: 27.75, 800: 29.60, 850: 31.45, 900: 33.30, 950: 35.15, 1000: 37.00}
 
 info_ticket = {}
 sorteios_ativos = {}
@@ -108,13 +112,13 @@ def calcular_valor_base(qtd_txt, metodo_txt):
     qtd = int(numeros[0])
     metodo = str(metodo_txt).lower()
     if "plus" in metodo:
-        valor = TABELA_PLUS.get(qtd, round(qtd * 0.048, 2))
+        valor = TABELA_PLUS.get(qtd, round(qtd * 0.046, 2))
         nome_metodo = "Plus"
     elif "pass" in metodo or "game" in metodo:
         valor = TABELA_GAMEPASS_COM_TAXA.get(qtd, round(qtd * 0.046, 2))
         nome_metodo = "Game Pass"
     else:
-        valor = TABELA_PLUS.get(qtd, round(qtd * 0.048, 2))
+        valor = TABELA_PLUS.get(qtd, round(qtd * 0.046, 2))
         nome_metodo = "Plus"
     return qtd, valor, nome_metodo
 
@@ -158,7 +162,7 @@ class ModalPlus(discord.ui.Modal, title="Robux via Plus"):
         if q == -1:
             await interaction.response.send_message("Só pode de 50 em 50! Ex: 50, 100, 150, 200...", ephemeral=True)
             return
-        valor = TABELA_PLUS.get(q, round(q * 0.048, 2))
+        valor = TABELA_PLUS.get(q, round(q * 0.046, 2))
         valor_txt = f"{valor:.2f}".replace(".", ",")
         embed = discord.Embed(title="CALCULADORA | SD MARKET", description=f"✦ Simulação de compra realizada!\n\n**VIA PLUS**\n\n➤ **Robux que você quer receber:** {q} Robux\n➤ **Taxa do Roblox:** 0 Robux\n➤ **Você recebe:** {q} Robux (100%)\n\n**VALOR:** **R$ {valor_txt}**\n\n──── ✦\nSD MARKET\nSua confiança, nossa prioridade.", color=PRETO)
         embed.set_footer(text="SD MARKET • Plus • Você recebe 100%")
@@ -586,9 +590,7 @@ class ViewPixCopiaCola(discord.ui.View):
     async def copiar_chave(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_message(f"{self.chave_pix}", ephemeral=True)
 
-# ================= VENDAS - SÓ 1 VEZ POR TICKET =================
 async def enviar_para_vendas(membro, quantidade, metodo, valor_float, canal_ticket_id=None):
-    # TRAVA: se já mandou nesse ticket, não manda de novo
     if canal_ticket_id is not None:
         dados_t = info_ticket.get(canal_ticket_id, {})
         if dados_t.get("vendas_enviado"):
@@ -760,7 +762,6 @@ async def cmd_pago(ctx):
         calc = calcular_valor_base(quantidade, metodo)
         if calc:
             _, valor_float, _ = calc
-    # SÓ AQUI MANDA EM VENDAS - 1 VEZ
     await mover_para_entrega(ctx.channel)
     await enviar_para_vendas(membro, quantidade, metodo, valor_float, canal_ticket_id=ctx.channel.id)
     await ctx.send("Ticket aprovado e postado em vendas!", delete_after=5)
@@ -871,10 +872,9 @@ async def cmd_aprovado(ctx, *args):
             nums = re.findall(r"\d+", str(quantidade))
             if nums:
                 q = int(nums[0])
-                valor_float = round(q * 0.048, 2) if "plus" in str(metodo).lower() else round(q * 0.046, 2)
+                valor_float = round(q * 0.046, 2) if "plus" in str(metodo).lower() else round(q * 0.046, 2)
             else:
                 valor_float = 0.0
-    # NÃO MANDA EM VENDAS AQUI SE JÁ MANDOU NO !pago - SÓ MANDA PV
     enviado = await enviar_para_vendas(membro, quantidade, metodo, valor_float, canal_ticket_id=ctx.channel.id)
     valor_txt = f"R$ {valor_float:.2f}".replace(".", ",")
     embed_pv = discord.Embed(title="Obrigado pela compra!", description=f"✦ Olá, **{membro.display_name}**!\n\nObrigado pela compra e pela confiança na SD MARKET!\n\n➤ **Produto:** {quantidade} Robux via {metodo}\n➤ **Valor pago:** {valor_txt}\n\nSe precisar de suporte, nossa equipe está à disposição.\n**Conte como foi sua experiência: deixe sua avaliação no canal abaixo.**\n\nSD MARKET", color=PRETO)
