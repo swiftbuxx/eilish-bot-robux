@@ -48,6 +48,7 @@ ID_CATEGORIA_ENTREGA = 1577759226523160597
 ID_AVALIACAO = 1577757991648624700
 ID_ENTRADA = 1579246259229696000
 ID_CARGO_AVALIACAO_PENDENTE = 1581432635610374174
+ID_CARGO_CLIENTE = 1584696603124437022
 CANAL_VENDAS = 1581421803882942626
 ID_CALL_FIXA = 1583273476611903538
 LINK_BANNER_ENTRADA = "https://cdn.discordapp.com/attachments/1577758128626208869/1579298368981565480/Cartao_de_luxo_Saint_DOr_em_prata_reluzente_1.png"
@@ -64,11 +65,8 @@ ID_EMOJI_AVALIACAO = 1583268786289512579
 EMOJI_AVALIACAO = "<:avaliacao:1583268786289512579>"
 
 # ================= PREÇOS NOVOS - DE 50 EM 50 =================
-# PLUS = PREÇOS DA PRINT (0.046 por Robux)
 TABELA_PLUS = {50: 2.30, 100: 4.60, 150: 6.90, 200: 9.20, 250: 11.50, 300: 13.80, 350: 16.10, 400: 18.40, 450: 20.70, 500: 23.00, 550: 25.30, 600: 27.60, 650: 29.90, 700: 32.20, 750: 34.50, 800: 36.80, 850: 39.10, 900: 41.40, 950: 43.70, 1000: 46.00}
-# GAME PASS COM TAXA - MANTIDO (0.046 por Robux)
 TABELA_GAMEPASS_COM_TAXA = {50: 2.30, 100: 4.60, 150: 6.90, 200: 9.20, 250: 11.50, 300: 13.80, 350: 16.10, 400: 18.40, 450: 20.70, 500: 23.00, 550: 25.30, 600: 27.60, 650: 29.90, 700: 32.20, 750: 34.50, 800: 36.80, 850: 39.10, 900: 41.40, 950: 43.70, 1000: 46.00}
-# GAME PASS SEM TAXA - MANTIDO (0.037 por Robux)
 TABELA_GAMEPASS_SEM_TAXA = {50: 1.85, 100: 3.70, 150: 5.55, 200: 7.40, 250: 9.25, 300: 11.10, 350: 12.95, 400: 14.80, 450: 16.65, 500: 18.50, 550: 20.35, 600: 22.20, 650: 24.05, 700: 25.90, 750: 27.75, 800: 29.60, 850: 31.45, 900: 33.30, 950: 35.15, 1000: 37.00}
 
 info_ticket = {}
@@ -224,6 +222,12 @@ async def on_message(message):
 
 @bot.event
 async def on_member_join(member):
+    cargo_cliente = member.guild.get_role(ID_CARGO_CLIENTE)
+    if cargo_cliente:
+        try:
+            await member.add_roles(cargo_cliente, reason="Entrou no servidor - SD MARKET")
+        except Exception as e:
+            print(f"Erro ao dar cargo Cliente: {e}")
     cargo_membro = discord.utils.get(member.guild.roles, name="Membro")
     if not cargo_membro:
         try:
@@ -246,6 +250,27 @@ async def on_member_join(member):
     except:
         pass
 
+@bot.command(name="darcliente")
+async def cmd_darcliente(ctx):
+    if not ctx.author.guild_permissions.administrator:
+        await ctx.send("Só ADM!", delete_after=5)
+        return
+    cargo = ctx.guild.get_role(ID_CARGO_CLIENTE)
+    if not cargo:
+        await ctx.send("Cargo Cliente não encontrado!", delete_after=10)
+        return
+    count = 0
+    for m in ctx.guild.members:
+        if m.bot:
+            continue
+        if cargo not in m.roles:
+            try:
+                await m.add_roles(cargo, reason="Dar cargo Cliente pra todos")
+                count += 1
+            except:
+                pass
+    await ctx.send(f"Cargo Cliente dado pra {count} pessoas!", delete_after=10)
+
 @bot.event
 async def on_guild_channel_create(channel):
     guild = channel.guild
@@ -263,7 +288,7 @@ async def on_guild_channel_create(channel):
         return
     if channel.id in [ID_CATEGORIA_TICKET, ID_CATEGORIA_ENTREGA, ID_REGRAS, ID_ENTRADA, ID_TERMOS, ID_SORTEIO, ID_PAINEL_SORTEIO]:
         return
-    if channel.name.startswith("ticket-") or channel.name.startswith("entrega-") or channel.name.startswith("aprovado-"):
+    if channel.name.startswith("ticket-") or channel.name.startswith("entrega-") or channel.name.startswith("aprovado-") or channel.name.startswith("pago-"):
         return
     try:
         await channel.edit(sync_permissions=False)
@@ -776,7 +801,7 @@ async def cmd_pagar(ctx, membro: discord.Member = None):
         await ctx.message.delete()
     except:
         pass
-    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("aprovado-") and not ctx.channel.name.startswith("entrega-"):
+    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("aprovado-") and not ctx.channel.name.startswith("entrega-") and not ctx.channel.name.startswith("pago-"):
         await ctx.send("Use só dentro de um ticket aprovado!", delete_after=5)
         return
     if not is_equipe(ctx):
@@ -813,7 +838,7 @@ async def cmd_entregue(ctx, membro: discord.Member = None):
         await ctx.message.delete()
     except:
         pass
-    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("entrega-") and not ctx.channel.name.startswith("aprovado-"):
+    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("entrega-") and not ctx.channel.name.startswith("aprovado-") and not ctx.channel.name.startswith("pago-"):
         await ctx.send("Use só dentro de um ticket!", delete_after=5)
         return
     if not is_equipe(ctx):
@@ -872,9 +897,16 @@ async def cmd_aprovado(ctx, *args):
             nums = re.findall(r"\d+", str(quantidade))
             if nums:
                 q = int(nums[0])
-                valor_float = round(q * 0.046, 2) if "plus" in str(metodo).lower() else round(q * 0.046, 2)
+                valor_float = round(q * 0.046, 2)
             else:
                 valor_float = 0.0
+    try:
+        await ctx.channel.edit(name="pago-✅")
+    except:
+        try:
+            await ctx.channel.edit(name="pago")
+        except:
+            pass
     enviado = await enviar_para_vendas(membro, quantidade, metodo, valor_float, canal_ticket_id=ctx.channel.id)
     valor_txt = f"R$ {valor_float:.2f}".replace(".", ",")
     embed_pv = discord.Embed(title="Obrigado pela compra!", description=f"✦ Olá, **{membro.display_name}**!\n\nObrigado pela compra e pela confiança na SD MARKET!\n\n➤ **Produto:** {quantidade} Robux via {metodo}\n➤ **Valor pago:** {valor_txt}\n\nSe precisar de suporte, nossa equipe está à disposição.\n**Conte como foi sua experiência: deixe sua avaliação no canal abaixo.**\n\nSD MARKET", color=PRETO)
@@ -894,7 +926,7 @@ async def cmd_fechar(ctx):
         await ctx.message.delete()
     except:
         pass
-    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("entrega-") and not ctx.channel.name.startswith("aprovado-"):
+    if not ctx.channel.name.startswith("ticket-") and not ctx.channel.name.startswith("entrega-") and not ctx.channel.name.startswith("aprovado-") and not ctx.channel.name.startswith("pago-"):
         await ctx.send("Use só dentro de um ticket!", delete_after=5)
         return
     if not is_equipe(ctx):
