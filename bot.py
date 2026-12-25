@@ -960,7 +960,7 @@ ID_CONTAGEM = 1586104948788035665
 ID_SUPORTE = 1581827646222901470
 ID_CARGO_SUPORTE = 1586121396332011600
 ID_CATEGORIA_SUPORTE = 1573223104996581476
-ID_SORTEIO = 1579952146613407773
+ID_SORTEIO = 1586164367903162490
 ID_CARGO_MEMBROS = 1584714407831932988
 
 def carregar(nome, padrao):
@@ -1050,7 +1050,7 @@ async def cmd_avatar(ctx, *, usuario: str = None):
     foto=requests.get(f"https://thumbnails.roblox.com/v1/users/avatar?userIds={roblox_id}&size=720x720&format=Png").json()["data"][0]["imageUrl"]
     try: await ctx.message.delete()
     except: pass
-    embed=discord.Embed(description="Use `!avatar seu_nick` para enviar o seu!", color=0xFF6B00)
+    embed=discord.Embed(description="Use `!avatar seu_nick` para enviar o seu!", color=0xFFFFFF)
     embed.set_image(url=foto)
     embed.set_footer(text=f"{ctx.author.name} | {ctx.author.id}")
     await ctx.send(embed=embed)
@@ -1111,11 +1111,11 @@ class JogoVelha(discord.ui.View):
         base=f"❌ **Jogador (X):** {self.jogador.mention}\n⭕ **Bot (O):** SD MARKET\n"
         return base+({"jogador":"\n🎉 **Você ganhou!**","jogador2":"\n🤖 **O bot ganhou!**","empate":"\n🤝 **Deu velha!**"}.get(self.verificar(),""))
 
-@bot.command(name="velha")
+@bot.command(name="velha", aliases=["Velha", "VELHA"])
 async def cmd_velha(ctx, adversario: discord.Member = None):
-    if adversario and adversario.id==ctx.author.id:
-        await ctx.send("Você não pode jogar contra você mesma kkkk marca outra pessoa ou usa só `!velha` pra jogar contra o bot"); return
-    if adversario and adversario.bot:
+    try: await ctx.message.delete()
+    except: pass
+    if adversario and (adversario.id==ctx.author.id or adversario.bot):
         adversario=None
     view=JogoVelha(ctx.author, adversario)
     await ctx.send(view.texto(), view=view)
@@ -1143,7 +1143,7 @@ def parse_tempo_sorteio(texto):
 class ViewSorteio(discord.ui.View):
     def __init__(self, sorteio_id="0"):
         super().__init__(timeout=None); self.sorteio_id=sorteio_id
-    @discord.ui.button(label="0", emoji="🎁", style=discord.ButtonStyle.green, custom_id="btn_sorteio_participar")
+    @discord.ui.button(label="0", emoji="🎁", style=discord.ButtonStyle.secondary, custom_id="btn_sorteio_participar")
     async def participar(self, interaction, button):
         s=sorteios_ativos.get(self.sorteio_id)
         if not s:
@@ -1165,7 +1165,7 @@ class ViewSorteio(discord.ui.View):
             await interaction.response.send_message("Ninguém entrou ainda!", ephemeral=True); return
         lista="\n".join(f"<@{uid}>" for uid in s["participantes"][:50])
         await interaction.response.send_message(f"**Participantes ({len(s['participantes'])}):**\n{lista}", ephemeral=True)
-    @discord.ui.button(emoji="📄", style=discord.ButtonStyle.primary, custom_id="btn_sorteio_lista")
+    @discord.ui.button(emoji="📄", style=discord.ButtonStyle.secondary, custom_id="btn_sorteio_lista")
     async def lista_participantes(self, interaction, button):
         s=sorteios_ativos.get(self.sorteio_id)
         if not s or not s["participantes"]:
@@ -1190,11 +1190,11 @@ async def finalizar_sorteio(canal, msg_id, sorteio_id):
     while True:
         candidatos=[p for p in s["participantes"] if p not in excluidos]
         if not candidatos:
-            embed=discord.Embed(title=s["premio"], description=f"**Vencedor:** Ninguém participou\n\nTerminado em | {datetime.datetime.now().strftime('%d/%m/%y, %-I:%M %p')}", color=0x9B59B6)
+            embed=discord.Embed(title=s["premio"], description=f"**Vencedor:** Ninguém participou\n\nTerminado em | {datetime.datetime.now().strftime('%d/%m/%y, %-I:%M %p')}", color=0xFFFFFF)
             await msg.edit(embed=embed, view=ViewSorteio(sorteio_id)); return
         vencedor_id=random.choice(candidatos)
         vencedor=canal.guild.get_member(vencedor_id)
-        embed=discord.Embed(title=s["premio"], description=f"**Vencedor:** {vencedor.mention}\n\nTerminado em | {datetime.datetime.now().strftime('%d/%m/%y, %-I:%M %p')}", color=0x9B59B6)
+        embed=discord.Embed(title=s["premio"], description=f"**Vencedor:** {vencedor.mention}\n\nTerminado em | {datetime.datetime.now().strftime('%d/%m/%y, %-I:%M %p')}", color=0xFFFFFF)
         view_final=ViewSorteio(sorteio_id)
         view_final.children[0].label=str(len(s["participantes"]))
         await msg.edit(embed=embed, view=view_final)
@@ -1216,7 +1216,7 @@ async def criar_sorteio(premio, segundos, tempo_txt, autor_id):
     sorteio_id=str(int(datetime.datetime.now().timestamp()*1000))
     sorteios_ativos[sorteio_id]={"premio":premio, "qtd_vencedores":1, "participantes":[], "segundos":segundos, "tempo_txt":tempo_txt, "canal_id":ID_SORTEIO, "autor":autor_id}
     fim=datetime.datetime.now()+datetime.timedelta(seconds=segundos)
-    embed=discord.Embed(title=premio, description=f"**Clique no 🎁 para participar!**\nTermina em | {fim.strftime('%d/%m/%y, %-I:%M %p')}", color=0x9B59B6)
+    embed=discord.Embed(title=premio, description=f"**Clique no 🎁 para participar!**\nTermina em | {fim.strftime('%d/%m/%y, %-I:%M %p')}", color=0xFFFFFF)
     msg=await canal_sorteio.send(content=f"<@&{ID_CARGO_MEMBROS}>", embed=embed, view=ViewSorteio(sorteio_id), allowed_mentions=discord.AllowedMentions(roles=True))
     sorteios_ativos[sorteio_id]["msg_id"]=msg.id
     bot.loop.create_task(finalizar_sorteio(canal_sorteio, msg.id, sorteio_id))
@@ -1282,7 +1282,7 @@ async def cmd_painelsoftban(ctx):
     if ctx.author.id!=ID_DONO: return
     try: await ctx.message.delete()
     except: pass
-    embed=discord.Embed(title="SD MARKET • área anti-spam ❄️", description="⚠️ Qualquer mensagem enviada aqui gera **banimento automático e imediato**, sem aviso.\nEste canal existe só para pegar **contas de spam e golpistas**.", color=0x5DADE2)
+    embed=discord.Embed(title="✦ SD MARKET • área anti-spam", description="⚠️ Qualquer mensagem enviada aqui gera **banimento automático e imediato**, sem aviso.\nEste canal existe só para pegar **contas de spam e golpistas**.", color=0x000000)
     await bot.get_channel(ID_SOFTBAN).send(embed=embed)
 
 # ---------- CONTAGEM INFINITA + SOFTBAN ----------
@@ -1312,6 +1312,7 @@ async def tudo_on_message(message):
 @bot.listen("on_ready")
 async def tudo_on_ready():
     bot.add_view(PainelSuporte()); bot.add_view(FecharSuporte()); bot.add_view(ViewPainelSorteio())
+    await bot.change_presence(activity=discord.Game(name="✦ Sua confiança, nossa prioridade"))
     for guild in bot.guilds:
         try: cache_convites[guild.id]={i.code:i.uses for i in await guild.invites()}
         except Exception as e: print("Erro convites:", e)
