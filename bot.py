@@ -1129,6 +1129,8 @@ ID_CONTAGEM = 1586104948788035665
 ID_SUPORTE = 1581827646222901470
 ID_CARGO_SUPORTE = 1586121396332011600
 ID_CATEGORIA_SUPORTE = 1573223104996581476
+ID_SORTEIO = 1579952146613407773
+ID_CARGO_MEMBROS = 1584714407831932988
 
 def carregar(nome, padrao):
     if os.path.exists(nome):
@@ -1327,11 +1329,12 @@ async def cmd_sorteio(ctx, tempo: str = None, *, premio: str = None):
         await ctx.send("Usa assim: `!sorteio 10m SET Pegasus Blade`  (tempo: 30s, 10m ou 1h)"); return
     try: await ctx.message.delete()
     except: pass
+    canal_sorteio=bot.get_channel(ID_SORTEIO) or ctx.channel
     segundos=int(tempo[:-1]) * {"s":1,"m":60,"h":3600}[tempo[-1].lower()]
     fim=datetime.datetime.now() + datetime.timedelta(seconds=segundos)
     view=ViewSorteioNovo()
     embed=discord.Embed(title=premio, description=f"**Clique no 🎁 para participar!**\nTermina em | {fim.strftime('%d/%m/%y, %-I:%M %p')}", color=0x9B59B6)
-    msg=await ctx.send(embed=embed, view=view)
+    msg=await canal_sorteio.send(content=f"<@&{ID_CARGO_MEMBROS}>", embed=embed, view=view, allowed_mentions=discord.AllowedMentions(roles=True))
     await asyncio.sleep(segundos)
     excluidos=[]
     while True:
@@ -1343,16 +1346,16 @@ async def cmd_sorteio(ctx, tempo: str = None, *, premio: str = None):
         vencedor=ctx.guild.get_member(vencedor_id)
         embed.description=f"**Vencedor:** {vencedor.mention}\n\nTerminado em | {datetime.datetime.now().strftime('%d/%m/%y, %-I:%M %p')}"
         await msg.edit(embed=embed, view=view)
-        aviso=await ctx.send(f"Você ganhou **{premio}**, {vencedor.mention}!\nResgate seu prêmio no ticket mencionado <#{ID_SUPORTE}>.\nVocê tem 15 minutos para resgatar!\nReroll é automático!")
+        aviso=await canal_sorteio.send(f"Você ganhou **{premio}**, {vencedor.mention}!\nResgate seu prêmio no ticket mencionado <#{ID_SUPORTE}>.\nVocê tem 15 minutos para resgatar!\nReroll é automático!")
         evento=asyncio.Event()
-        sorteio_pendente[vencedor_id]={"premio":premio, "canal_id":ctx.channel.id, "aviso_id":aviso.id, "evento":evento}
+        sorteio_pendente[vencedor_id]={"premio":premio, "canal_id":canal_sorteio.id, "aviso_id":aviso.id, "evento":evento}
         try:
             await asyncio.wait_for(evento.wait(), timeout=900)
             return
         except asyncio.TimeoutError:
             sorteio_pendente.pop(vencedor_id, None)
             excluidos.append(vencedor_id)
-            await ctx.send(f"⏰ {vencedor.mention} nao abriu o ticket em 15 minutos, iniciando outro sorteio automatico...")
+            await canal_sorteio.send(f"⏰ {vencedor.mention} nao abriu o ticket em 15 minutos, iniciando outro sorteio automatico...")
 
 # ---------- SOFTBAN + PAINEL SOFTBAN ----------
 @bot.command(name="painelsoftban")
