@@ -1141,6 +1141,17 @@ vinculos = carregar("vinculos.json", {})
 convites_contagem = carregar("convites.json", {})
 contagem = carregar("contagem.json", {"numero": 0})
 cache_convites = {}
+sorteio_pendente = {}
+
+async def marcar_resgatou(pendente):
+    canal_sorteio=bot.get_channel(pendente["canal_id"])
+    if canal_sorteio:
+        try:
+            aviso=await canal_sorteio.fetch_message(pendente["aviso_id"])
+            await aviso.reply("Resgatou!")
+        except:
+            await canal_sorteio.send("Resgatou!")
+    pendente["evento"].set()
 
 # ---------- SUPORTE ----------
 class FecharSuporte(discord.ui.View):
@@ -1161,6 +1172,10 @@ class MenuSuporte(discord.ui.Select):
         guild=interaction.guild
         for c in guild.text_channels:
             if c.topic==f"suporte:{interaction.user.id}":
+                if interaction.user.id in sorteio_pendente:
+                    pendente=sorteio_pendente.pop(interaction.user.id)
+                    await c.send(f"🎉 {interaction.user.mention} resgatou o prêmio '{pendente['premio']}'!")
+                    await marcar_resgatou(pendente)
                 await interaction.response.send_message(f"Você já tem suporte aberto: {c.mention}", ephemeral=True); return
         perms={guild.default_role:discord.PermissionOverwrite(view_channel=False),
                interaction.user:discord.PermissionOverwrite(view_channel=True, send_messages=True),
@@ -1172,6 +1187,10 @@ class MenuSuporte(discord.ui.Select):
         embed=discord.Embed(title="🎫 Suporte | SD MARKET", description=f"Olá {interaction.user.mention}, explique seu problema e envie prints se tiver.", color=PRETO)
         await canal.send(content=interaction.user.mention, embed=embed, view=FecharSuporte())
         await interaction.response.send_message(f"Ticket criado: {canal.mention}", ephemeral=True)
+        if interaction.user.id in sorteio_pendente:
+            pendente=sorteio_pendente.pop(interaction.user.id)
+            await canal.send(f"🎉 {interaction.user.mention} resgatou o prêmio '{pendente['premio']}'!")
+            await marcar_resgatou(pendente)
 
 class PainelSuporte(discord.ui.View):
     def __init__(self):
@@ -1202,15 +1221,24 @@ async def cmd_avatar(ctx, *, usuario: str = None):
     embed.set_footer(text=f"{ctx.author.name} | {ctx.author.id}")
     await ctx.send(embed=embed)
 
-# ---------- JOGO DA VELHA ----------
+# ---------- JOGO DA VELHA: BOT OU 2 PESSOAS ----------
 class BotaoVelha(discord.ui.Button):
     def __init__(self,x,y):
         super().__init__(label="\u200b", style=discord.ButtonStyle.secondary, row=y); self.x=x; self.y=y
     async def callback(self, interaction):
         view=self.view
+        if view.acabou or view.tabuleiro[self.y][self.x]!=0: return
+        if view.jogador2:
+            vez = view.jogador if view.turno==1 else view.jogador2
+            if interaction.user.id!=vez.id:
+                await interaction.response.send_message(f"Não é sua vez! Agora é a vez de {vez.mention}", ephemeral=True); return
+            view.tabuleiro[self.y][self.x]=view.turno
+            self.label="❌" if view.turno==1 else "⭕"; self.disabled=True
+            view.turno = -view.turno
+            if view.verificar(): view.fim()
+            await interaction.response.edit_message(content=view.texto(), view=view); return
         if interaction.user.id!=view.jogador.id:
             await interaction.response.send_message("Esse jogo não é seu! Usa `!velha`", ephemeral=True); return
-        if view.tabuleiro[self.y][self.x]!=0 or view.acabou: return
         view.tabuleiro[self.y][self.x]=1; self.label="❌"; self.disabled=True
         if view.verificar():
             view.fim(); await interaction.response.edit_message(content=view.texto(), view=view); return
@@ -1223,26 +1251,39 @@ class BotaoVelha(discord.ui.Button):
         await interaction.response.edit_message(content=view.texto(), view=view)
 
 class JogoVelha(discord.ui.View):
-    def __init__(self,jogador):
-        super().__init__(timeout=180); self.jogador=jogador; self.tabuleiro=[[0]*3 for _ in range(3)]; self.acabou=False
+    def __init__(self,jogador,jogador2=None):
+        super().__init__(timeout=300); self.jogador=jogador; self.jogador2=jogador2
+        self.tabuleiro=[[0]*3 for _ in range(3)]; self.acabou=False; self.turno=1
         for y in range(3):
             for x in range(3): self.add_item(BotaoVelha(x,y))
     def verificar(self):
         t=self.tabuleiro; linhas=t+[[t[0][i],t[1][i],t[2][i]] for i in range(3)]+[[t[0][0],t[1][1],t[2][2]],[t[0][2],t[1][1],t[2][0]]]
         for l in linhas:
             if sum(l)==3: return "jogador"
-            if sum(l)==-3: return "bot"
+            if sum(l)==-3: return "jogador2"
         return "empate" if all(c!=0 for l in t for c in l) else None
     def fim(self):
         self.acabou=True
         for i in self.children: i.disabled=True
     def texto(self):
+        if self.jogador2:
+            base=f"❌ **Jogador (X):** {self.jogador.mention}\n⭕ **Jogador (O):** {self.jogador2.mention}\n"
+            resultado=self.verificar()
+            if resultado=="jogador": return base+f"\n🎉 **{self.jogador.mention} ganhou!**"
+            if resultado=="jogador2": return base+f"\n🎉 **{self.jogador2.mention} ganhou!**"
+            if resultado=="empate": return base+"\n🤝 **Deu velha!**"
+            vez=self.jogador if self.turno==1 else self.jogador2
+            return base+f"\nVez de: {vez.mention}"
         base=f"❌ **Jogador (X):** {self.jogador.mention}\n⭕ **Bot (O):** SD MARKET\n"
-        return base+({"jogador":"\n🎉 **Você ganhou!**","bot":"\n🤖 **O bot ganhou!**","empate":"\n🤝 **Deu velha!**"}.get(self.verificar(),""))
+        return base+({"jogador":"\n🎉 **Você ganhou!**","jogador2":"\n🤖 **O bot ganhou!**","empate":"\n🤝 **Deu velha!**"}.get(self.verificar(),""))
 
 @bot.command(name="velha")
-async def cmd_velha(ctx):
-    view=JogoVelha(ctx.author)
+async def cmd_velha(ctx, adversario: discord.Member = None):
+    if adversario and adversario.id==ctx.author.id:
+        await ctx.send("Você não pode jogar contra você mesma kkkk marca outra pessoa ou usa só `!velha` pra jogar contra o bot"); return
+    if adversario and adversario.bot:
+        adversario=None
+    view=JogoVelha(ctx.author, adversario)
     await ctx.send(view.texto(), view=view)
 
 @bot.command(name="painelvelha")
@@ -1250,7 +1291,7 @@ async def cmd_painelvelha(ctx):
     if ctx.author.id!=ID_DONO: return
     try: await ctx.message.delete()
     except: pass
-    await bot.get_channel(ID_VELHA).send("❌ **Jogue o Jogo da Velha!**\n\nO jogo é da velha, o bot é da SD MARKET e a velha desculpa de \"cliquei na casa errada\" a gente já conhece. Vai encarar o nosso bot ou já tá pensando numa desculpa nova?\nUse o comando `!velha` para iniciar uma partida!")
+    await bot.get_channel(ID_VELHA).send("❌ **Jogue o Jogo da Velha!**\n\nO jogo é da velha, o bot é da SD MARKET e a velha desculpa de \"cliquei na casa errada\" a gente já conhece. Vai encarar o nosso bot ou já tá pensando numa desculpa nova?\nUse `!velha` para jogar contra o bot ou `!velha @pessoa` para jogar contra alguém!")
 
 # ---------- SORTEIO IGUAL DA FOTO ----------
 class ViewSorteioNovo(discord.ui.View):
@@ -1263,37 +1304,55 @@ class ViewSorteioNovo(discord.ui.View):
         self.participantes.append(interaction.user.id)
         button.label=str(len(self.participantes))
         await interaction.response.edit_message(view=self)
+    @discord.ui.button(emoji="👥", style=discord.ButtonStyle.secondary)
+    async def ver_participantes(self, interaction, button):
+        if not self.participantes:
+            await interaction.response.send_message("Ninguém participou ainda.", ephemeral=True); return
+        lista="\n".join(f"<@{p}>" for p in self.participantes[:50])
+        await interaction.response.send_message(f"**Participantes ({len(self.participantes)}):**\n{lista}", ephemeral=True)
+    @discord.ui.button(emoji="📄", style=discord.ButtonStyle.primary)
+    async def lista_participantes(self, interaction, button):
+        if not self.participantes:
+            await interaction.response.send_message("Ninguém participou ainda.", ephemeral=True); return
+        nomes=[]
+        for p in self.participantes:
+            membro=interaction.guild.get_member(p)
+            nomes.append(membro.display_name if membro else str(p))
+        await interaction.response.send_message("**Lista de participantes:**\n"+"\n".join(nomes[:50]), ephemeral=True)
 
 @bot.command(name="sorteio")
 async def cmd_sorteio(ctx, tempo: str = None, *, premio: str = None):
     if ctx.author.id!=ID_DONO: return
-    if not tempo or not premio:
+    if not tempo or not premio or tempo[-1].lower() not in "smh" or not tempo[:-1].isdigit():
         await ctx.send("Usa assim: `!sorteio 10m SET Pegasus Blade`  (tempo: 30s, 10m ou 1h)"); return
     try: await ctx.message.delete()
     except: pass
     segundos=int(tempo[:-1]) * {"s":1,"m":60,"h":3600}[tempo[-1].lower()]
     fim=datetime.datetime.now() + datetime.timedelta(seconds=segundos)
     view=ViewSorteioNovo()
-    embed=discord.Embed(title=f"🎉 {premio}", description=f"**Reaja com 🎁 para participar!**\nTermina em | {fim.strftime('%d/%m/%Y %H:%M')}", color=0x9B59B6)
+    embed=discord.Embed(title=premio, description=f"**Clique no 🎁 para participar!**\nTermina em | {fim.strftime('%d/%m/%y, %-I:%M %p')}", color=0x9B59B6)
     msg=await ctx.send(embed=embed, view=view)
     await asyncio.sleep(segundos)
     excluidos=[]
     while True:
         candidatos=[p for p in view.participantes if p not in excluidos]
         if not candidatos:
-            embed.description=f"**Vencedor:** Ninguém participou\nTerminado em | {datetime.datetime.now().strftime('%d/%m/%Y %H:%M')}"
+            embed.description=f"**Vencedor:** Ninguém participou\n\nTerminado em | {datetime.datetime.now().strftime('%d/%m/%y, %-I:%M %p')}"
             await msg.edit(embed=embed, view=view); return
         vencedor_id=random.choice(candidatos)
         vencedor=ctx.guild.get_member(vencedor_id)
-        embed.description=f"**Vencedor:** {vencedor.mention}\nTerminado em | {datetime.datetime.now().strftime('%d/%m/%Y %H:%M')}"
+        embed.description=f"**Vencedor:** {vencedor.mention}\n\nTerminado em | {datetime.datetime.now().strftime('%d/%m/%y, %-I:%M %p')}"
         await msg.edit(embed=embed, view=view)
-        aviso=await ctx.send(f"🎉 Você ganhou **{premio}**, {vencedor.mention}! Resgate seu prêmio no ticket de suporte. Você tem **15 minutos** para resgatar, manda `resgatei` aqui! Reroll é automático!")
+        aviso=await ctx.send(f"Você ganhou **{premio}**, {vencedor.mention}!\nResgate seu prêmio no ticket mencionado <#{ID_SUPORTE}>.\nVocê tem 15 minutos para resgatar!\nReroll é automático!")
+        evento=asyncio.Event()
+        sorteio_pendente[vencedor_id]={"premio":premio, "canal_id":ctx.channel.id, "aviso_id":aviso.id, "evento":evento}
         try:
-            await bot.wait_for("message", timeout=900, check=lambda m: m.author.id==vencedor_id and "resgat" in m.content.lower())
-            await aviso.reply("Resgatou!"); return
+            await asyncio.wait_for(evento.wait(), timeout=900)
+            return
         except asyncio.TimeoutError:
+            sorteio_pendente.pop(vencedor_id, None)
             excluidos.append(vencedor_id)
-            await ctx.send(f"⏰ {vencedor.mention} não resgatou em 15 minutos, sorteando outro...")
+            await ctx.send(f"⏰ {vencedor.mention} nao abriu o ticket em 15 minutos, iniciando outro sorteio automatico...")
 
 # ---------- SOFTBAN + PAINEL SOFTBAN ----------
 @bot.command(name="painelsoftban")
