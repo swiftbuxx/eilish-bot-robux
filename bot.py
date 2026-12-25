@@ -1117,5 +1117,203 @@ async def on_ready():
     bot.add_view(ViewPixCopiaCola("teste", CHAVE_PIX_PADRAO))
     bot.add_view(ViewAssumirAtendimento(0))
     bot.loop.create_task(manter_na_call())
+# ================= NOVOS SISTEMAS SAINT D'OR =================
+import json, requests
+from discord import app_commands
 
+ID_MOSTRUARIO = 1586104831096127488
+ID_SOFTBAN = 1586104638665392290
+ID_VELHA = 1586104734023155722
+ID_INVITES = 1581827532565774386
+ID_CONTAGEM = 1586104948788035665
+ID_SUPORTE = 1581827646222901470
+ID_CARGO_SUPORTE = 1586121396332011600
+ID_CATEGORIA_SUPORTE = 1573223104996581476
+
+def carregar(nome, padrao):
+    if os.path.exists(nome):
+        with open(nome) as f: return json.load(f)
+    return padrao
+def salvar(nome, dados):
+    with open(nome, "w") as f: json.dump(dados, f)
+
+vinculos = carregar("vinculos.json", {})
+convites_contagem = carregar("convites.json", {})
+contagem = carregar("contagem.json", {"numero": 0, "ultimo": None})
+cache_convites = {}
+
+class FecharSuporte(discord.ui.View):
+    def __init__(self): super().__init__(timeout=None)
+    @discord.ui.button(label="Fechar ticket", emoji="🔒", style=discord.ButtonStyle.red, custom_id="fechar_suporte")
+    async def fechar(self, interaction, button):
+        await interaction.response.send_message("Fechando em 5 segundos...", ephemeral=True)
+        await asyncio.sleep(5); await interaction.channel.delete()
+
+class MenuSuporte(discord.ui.Select):
+    def __init__(self):
+        options=[discord.SelectOption(label="Fazer uma denúncia", emoji="🚨", value="denuncia"),
+                 discord.SelectOption(label="Reportar um bug", emoji="🐛", value="bug"),
+                 discord.SelectOption(label="Resgatar prêmio de sorteio", emoji="🎉", value="premio"),
+                 discord.SelectOption(label="Outra opção / Fale conosco", emoji="📞", value="outro")]
+        super().__init__(placeholder="Selecione uma categoria", options=options, custom_id="menu_suporte_novo")
+    async def callback(self, interaction):
+        guild=interaction.guild
+        for c in guild.text_channels:
+            if c.topic==f"suporte:{interaction.user.id}":
+                await interaction.response.send_message(f"Você já tem suporte aberto: {c.mention}", ephemeral=True); return
+        perms={guild.default_role:discord.PermissionOverwrite(view_channel=False),
+               interaction.user:discord.PermissionOverwrite(view_channel=True, send_messages=True),
+               guild.me:discord.PermissionOverwrite(view_channel=True, send_messages=True)}
+        for cargo_id in [ID_CARGO_SUPORTE, ID_ATENDENTE]:
+            cargo=guild.get_role(cargo_id)
+            if cargo: perms[cargo]=discord.PermissionOverwrite(view_channel=True, send_messages=True)
+        canal=await guild.create_text_channel(name=f"{self.values[0]}-{interaction.user.name}", category=guild.get_channel(ID_CATEGORIA_SUPORTE), overwrites=perms, topic=f"suporte:{interaction.user.id}")
+        embed=discord.Embed(title="🎫 Suporte | SD MARKET", description=f"Olá {interaction.user.mention}, explique seu problema e envie prints se tiver.", color=PRETO)
+        await canal.send(content=interaction.user.mention, embed=embed, view=FecharSuporte())
+        await interaction.response.send_message(f"Ticket criado: {canal.mention}", ephemeral=True)
+
+class PainelSuporte(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None); self.add_item(MenuSuporte())
+
+class BotaoVelha(discord.ui.Button):
+    def __init__(self,x,y):
+        super().__init__(label="\u200b", style=discord.ButtonStyle.secondary, row=y); self.x=x; self.y=y
+    async def callback(self, interaction):
+        view=self.view
+        if interaction.user.id!=view.jogador.id:
+            await interaction.response.send_message("Esse jogo não é seu! Usa `/velha`", ephemeral=True); return
+        if view.tabuleiro[self.y][self.x]!=0 or view.acabou: return
+        view.tabuleiro[self.y][self.x]=1; self.label="✕"; self.style=discord.ButtonStyle.primary; self.disabled=True
+        if view.verificar(): view.fim(); await interaction.response.edit_message(content=view.texto(), view=view); return
+        vazias=[(x,y) for y in range(3) for x in range(3) if view.tabuleiro[y][x]==0]
+        if vazias:
+            bx,by=random.choice(vazias); view.tabuleiro[by][bx]=-1
+            for i in view.children:
+                if i.x==bx and i.y==by: i.label="○"; i.style=discord.ButtonStyle.danger; i.disabled=True
+        if view.verificar(): view.fim()
+        await interaction.response.edit_message(content=view.texto(), view=view)
+
+class JogoVelha(discord.ui.View):
+    def __init__(self,jogador):
+        super().__init__(timeout=180); self.jogador=jogador; self.tabuleiro=[[0]*3 for _ in range(3)]; self.acabou=False
+        for y in range(3):
+            for x in range(3): self.add_item(BotaoVelha(x,y))
+    def verificar(self):
+        t=self.tabuleiro; linhas=t+[[t[0][i],t[1][i],t[2][i]] for i in range(3)]+[[t[0][0],t[1][1],t[2][2]],[t[0][2],t[1][1],t[2][0]]]
+        for l in linhas:
+            if sum(l)==3: return "jogador"
+            if sum(l)==-3: return "bot"
+        return "empate" if all(c!=0 for l in t for c in l) else None
+    def fim(self):
+        self.acabou=True
+        for i in self.children: i.disabled=True
+    def texto(self):
+        base=f"✕ **Jogador (X):** {self.jogador.mention}\n○ **Bot (O):** SD MARKET\n"
+        return base+({"jogador":"\n🎉 **Você ganhou!**","bot":"\n🤖 **O bot ganhou!**","empate":"\n🤝 **Deu velha!**"}.get(self.verificar(),""))
+
+@bot.listen()
+async def on_ready_novos():
+    pass
+
+@bot.event
+async def on_ready():
+    print(f"Bot online: {bot.user}")
+    await bot.change_presence(activity=discord.Game(name="Segurança em primeiro lugar!"))
+    bot.add_view(ViewRegras()); bot.add_view(ViewPainelTicketNovo()); bot.add_view(ViewControleTicket())
+    bot.add_view(ViewCalcUnificada()); bot.add_view(ViewSorteio()); bot.add_view(ViewPainelSorteio())
+    bot.add_view(ViewPixCopiaCola("teste", CHAVE_PIX_PADRAO)); bot.add_view(ViewAssumirAtendimento(0))
+    bot.add_view(PainelSuporte()); bot.add_view(FecharSuporte())
+    try: await bot.tree.sync()
+    except Exception as e: print(e)
+    for guild in bot.guilds:
+        try: cache_convites[guild.id]={i.code:i.uses for i in await guild.invites()}
+        except: pass
+    bot.loop.create_task(manter_na_call())
+
+@bot.listen("on_message")
+async def novos_on_message(message):
+    if message.author.bot: return
+    if message.channel.id==ID_SOFTBAN and not message.author.guild_permissions.administrator:
+        try: await message.delete()
+        except: pass
+        try:
+            await message.guild.ban(message.author, reason="Canal anti-spam", delete_message_seconds=604800)
+            await message.guild.unban(message.author, reason="Softban")
+        except: pass
+        return
+    if message.channel.id==ID_CONTAGEM:
+        if not message.content.strip().isdigit():
+            await message.delete(); return
+        numero=int(message.content.strip()); esperado=contagem["numero"]+1
+        if numero!=esperado or message.author.id==contagem["ultimo"]:
+            await message.add_reaction("❌")
+            await message.channel.send(f"💥 {message.author.mention} errou! Era pra ser **{esperado}**. Voltou pro **0**, próximo é **1**")
+            contagem.update({"numero":0,"ultimo":None}); salvar("contagem.json",contagem); return
+        contagem.update({"numero":numero,"ultimo":message.author.id}); salvar("contagem.json",contagem)
+        await message.add_reaction("☑️")
+
+@bot.listen("on_member_join")
+async def novos_on_member_join(member):
+    canal=bot.get_channel(ID_INVITES)
+    if not canal: return
+    antes=cache_convites.get(member.guild.id,{})
+    try:
+        agora=await member.guild.invites()
+        cache_convites[member.guild.id]={i.code:i.uses for i in agora}
+        convidante=None
+        for i in agora:
+            if i.uses>antes.get(i.code,0): convidante=i.inviter; break
+        if convidante:
+            total=convites_contagem.get(str(convidante.id),0)+1
+            convites_contagem[str(convidante.id)]=total; salvar("convites.json",convites_contagem)
+            msg=await canal.send(f"👤 {member.mention} chegou pelo convite de **{convidante.display_name}**, que agora tem **{total} convite{'s' if total!=1 else ''}**")
+        else:
+            msg=await canal.send(f"☁️ {member.mention} entrou, mas não deu para saber por qual convite")
+        await msg.add_reaction("🎁")
+    except: pass
+
+@bot.tree.command(name="vincular", description="Vincule sua conta do Roblox")
+async def vincular(interaction: discord.Interaction, usuario: str):
+    await interaction.response.defer(ephemeral=True)
+    r=requests.post("https://users.roblox.com/v1/usernames/users", json={"usernames":[usuario],"excludeBannedUsers":True}).json()
+    if not r["data"]:
+        await interaction.followup.send("Não achei esse nick no Roblox.", ephemeral=True); return
+    d=r["data"][0]; vinculos[str(interaction.user.id)]={"id":d["id"],"nome":d["name"]}; salvar("vinculos.json",vinculos)
+    await interaction.followup.send(f"✅ Vinculado: **{d['name']}**. Agora usa `/avatar` no mostruário!", ephemeral=True)
+
+@bot.tree.command(name="avatar", description="Envie seu avatar no mostruário")
+async def avatar(interaction: discord.Interaction):
+    if interaction.channel.id!=ID_MOSTRUARIO:
+        await interaction.response.send_message(f"Usa lá no <#{ID_MOSTRUARIO}>", ephemeral=True); return
+    v=vinculos.get(str(interaction.user.id))
+    if not v:
+        await interaction.response.send_message("Usa `/vincular` primeiro.", ephemeral=True); return
+    await interaction.response.defer()
+    foto=requests.get(f"https://thumbnails.roblox.com/v1/users/avatar?userIds={v['id']}&size=720x720&format=Png").json()["data"][0]["imageUrl"]
+    embed=discord.Embed(description="Use `/avatar` para enviar o seu!", color=0xFF6B00)
+    embed.set_image(url=foto); embed.set_footer(text=f"{interaction.user.name} | {interaction.user.id}")
+    await interaction.followup.send(embed=embed)
+
+@bot.tree.command(name="convites", description="Veja quantos convites você tem")
+async def convites_cmd(interaction: discord.Interaction):
+    total=convites_contagem.get(str(interaction.user.id),0)
+    await interaction.response.send_message(f"🎁 Você tem **{total} convite{'s' if total!=1 else ''}**")
+
+@bot.tree.command(name="velha", description="Jogue Jogo da Velha contra o bot")
+async def velha(interaction: discord.Interaction):
+    if interaction.channel.id!=ID_VELHA:
+        await interaction.response.send_message(f"Usa lá no <#{ID_VELHA}>", ephemeral=True); return
+    view=JogoVelha(interaction.user)
+    await interaction.response.send_message(view.texto(), view=view)
+
+@bot.command(name="painelsuporte")
+async def cmd_painelsuporte(ctx):
+    if ctx.author.id!=ID_DONO: return
+    try: await ctx.message.delete()
+    except: pass
+    canal=bot.get_channel(ID_SUPORTE)
+    embed=discord.Embed(title="📞 Suporte", description="🚨 **Fazer uma denúncia**\n🐛 **Reportar um bug**\n🎉 **Resgatar prêmio de sorteio**\n📞 **Outra opção / Fale conosco**", color=PRETO)
+    await canal.send(embed=embed, view=PainelSuporte())
+# ================= FIM NOVOS SISTEMAS =================
 bot.run(TOKEN)
