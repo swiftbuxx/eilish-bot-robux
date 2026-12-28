@@ -875,8 +875,60 @@ async def setup(ctx):
                 await m.delete()
             except:
                 pass
-        e_termos = discord.Embed(title="TERMOS E RESPONSABILIDADES | SD MARKET", description="✦ Ao realizar uma compra, o cliente declara estar de acordo com os seguintes termos e condições:\n\n**1. Pagamento:** A entrega será iniciada somente após a confirmação do pagamento.\n\n**2. Reembolso:** O reembolso será realizado somente em caso de não entrega por responsabilidade da loja, em até 48 horas.\n\n**3. Prazo de Entrega:** O prazo máximo para entrega é de até 72 horas após a confirmação do pagamento.\n\n**4. Responsabilidades:** A loja compromete-se a realizar a entrega dentro do prazo e oferecer suporte ao cliente. O cliente deve conferir seu pedido antes do pagamento e fornecer informações corretas.\n\n**5. Cancelamento:** O cancelamento será permitido somente antes do início do processo de entrega. Após a entrega, não haverá reembolso por arrependimento, e o produto ficará sob responsabilidade do cliente.\n\n**6. Dados do Cliente:** É responsabilidade do comprador conferir seu nick e todas as informações fornecidas antes de finalizar a compra.\n\n**7. Atendimento e Tickets:** Tickets sem resposta por mais de 48 horas poderão ser encerrados pela equipe da loja.\n\n**8. Robux Pendente:** Compras realizadas por Gamepass podem apresentar um período de pendência de 3 a 7 dias, conforme os prazos e regras da Roblox.\n\n**9. Segurança e Condições Gerais:** Menores de idade devem possuir autorização dos responsáveis. Fraudes ou chargebacks poderão resultar em banimento. A SD MARKET é uma loja independente, sem vínculo oficial com a Roblox Corporation.\n\n──── ✦\n\n**SD MARKET — Transparência, segurança e compromisso em cada negociação.**", color=PRETO)
-        await canal_termos.send(embed=e_termos)
+    embed_termos = discord.Embed(
+    title="TERMOS E RESPONSABILIDADES | SD MARKET",
+    description="""✦ Ao realizar uma compra em nossa loja, o cliente declara estar ciente e de acordo com os seguintes termos e condições:
+
+**01. Pagamento**
+
+A entrega do pedido será iniciada somente após a confirmação do pagamento pela nossa equipe.
+
+**02. Reembolso**
+
+O reembolso será realizado em até 48 horas, exclusivamente em casos de não entrega por responsabilidade da loja, respeitando os direitos previstos em lei.
+
+**03. Prazo de Entrega**
+
+O prazo máximo para entrega é de até 72 horas após a confirmação do pagamento.
+
+**04. Responsabilidades**
+
+A SD MARKET compromete-se a realizar a entrega dentro do prazo estabelecido e oferecer suporte durante o processo. O cliente deverá fornecer informações corretas e conferir todos os dados do pedido antes de efetuar o pagamento.
+
+**05. Cancelamento**
+
+O cancelamento poderá ser solicitado antes do início do processo de entrega. Após a entrega, não serão aceitos cancelamentos por arrependimento, ressalvados os direitos previstos em lei.
+
+**06. Dados do Cliente**
+
+É de inteira responsabilidade do comprador conferir seu nome de usuário (nick) do Roblox e todas as informações fornecidas antes de finalizar a compra.
+
+**07. Atendimento e Tickets**
+
+Tickets que permanecerem sem resposta por mais de 48 horas poderão ser encerrados pela equipe da loja.
+
+**08. Robux Pendente**
+
+Compras realizadas via Gamepass poderão apresentar um período de pendência de 3 a 7 dias, conforme os prazos e as regras estabelecidos pela Roblox.
+
+**09. Limites Diários e Mensais**
+
+Antes de realizar qualquer compra, o cliente deverá verificar atentamente seus limites diários e mensais de recebimento de Robux. Caso o limite seja atingido, o prazo de entrega poderá ser estendido até que o recebimento seja permitido. A loja não se responsabiliza por atrasos decorrentes desses limites.
+
+**10. Segurança e Condições Gerais**
+
+- Menores de idade deverão possuir autorização dos responsáveis legais.
+- Tentativas de fraude ou chargeback indevido poderão resultar em banimento.
+- A SD MARKET é uma loja independente, sem vínculo oficial com a Roblox Corporation.
+
+──── ✦ ────
+
+**SD MARKET**
+
+*Transparência, segurança e compromisso em cada negociação.*""",
+    color=discord.Color.black()
+)        
+        await canal_termos.send(embed=embed_termos)    
     canal_painel = bot.get_channel(ID_PAINEL_TICKET)
     if canal_painel:
         async for m in canal_painel.history(limit=20):
