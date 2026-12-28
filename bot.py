@@ -946,11 +946,15 @@ async def on_ready():
     bot.add_view(ViewPixCopiaCola("teste", CHAVE_PIX_PADRAO))
     bot.add_view(ViewAssumirAtendimento(0))
     bot.loop.create_task(manter_na_call())
+    await bot.change_presence(activity=discord.CustomActivity(name="Sorteios e eventos toda semana!", emoji="🎁"))
 # ================= BOT 2 - TUDO JUNTO SAINT D'OR =================
 import json, requests
 from datetime import timedelta
 TOKEN2 = os.getenv("DISCORD_TOKEN2")
 bot2 = commands.Bot(command_prefix="!", intents=discord.Intents.all())
+
+PRETO = 0x000000
+BRANCO = 0xFFFFFF
 
 ID_MOSTRUARIO = 1586104831096127488
 ID_SOFTBAN = 1586104638665392290
@@ -999,7 +1003,7 @@ class FecharSuporte(discord.ui.View):
             for item in list(self.children):
                 if item.custom_id=="resgatar_premio2":
                     self.remove_item(item)
-    @discord.ui.button(label="✦ Resgatar prêmio", style=discord.ButtonStyle.success, custom_id="resgatar_premio2")
+    @discord.ui.button(label="✦ Resgatar prêmio", style=discord.ButtonStyle.secondary, custom_id="resgatar_premio2")
     async def resgatar(self, interaction, button):
         pendente=sorteio_pendente.get(interaction.user.id)
         if not pendente:
@@ -1029,6 +1033,9 @@ class MenuSuporte(discord.ui.Select):
         perms={guild.default_role:discord.PermissionOverwrite(view_channel=False),
                interaction.user:discord.PermissionOverwrite(view_channel=True, send_messages=True),
                guild.me:discord.PermissionOverwrite(view_channel=True, send_messages=True)}
+        for cargo in guild.roles:
+            if cargo.id not in [ID_CARGO_SUPORTE, ID_ATENDENTE] and not cargo.permissions.administrator:
+                perms[cargo]=discord.PermissionOverwrite(view_channel=False)
         for cargo_id in [ID_CARGO_SUPORTE, ID_ATENDENTE]:
             cargo=guild.get_role(cargo_id)
             if cargo: perms[cargo]=discord.PermissionOverwrite(view_channel=True, send_messages=True)
@@ -1069,13 +1076,42 @@ async def cmd_avatar(ctx, *, usuario: str = None):
     foto=requests.get(f"https://thumbnails.roblox.com/v1/users/avatar?userIds={roblox_id}&size=720x720&format=Png").json()["data"][0]["imageUrl"]
     try: await ctx.message.delete()
     except: pass
-    embed=discord.Embed(description="Use `!avatar seu_nick` para enviar o seu!", color=0xFFFFFF)
+    embed=discord.Embed(description="Use `!avatar seu_nick` para enviar o seu!", color=BRANCO)
     embed.set_author(name=ctx.author.display_name, icon_url=ctx.author.display_avatar.url)
     embed.set_image(url=foto)
     embed.set_footer(text=f"{ctx.author.name} | {ctx.author.id}")
     await ctx.send(embed=embed)
 
 # ---------- JOGO DA VELHA ----------
+def melhor_jogada(tabuleiro):
+    def vencedor(t):
+        linhas=t+[[t[0][i],t[1][i],t[2][i]] for i in range(3)]+[[t[0][0],t[1][1],t[2][2]],[t[0][2],t[1][1],t[2][0]]]
+        for l in linhas:
+            if sum(l)==3: return 1
+            if sum(l)==-3: return -1
+        return 0 if all(c!=0 for l in t for c in l) else None
+    def minimax(t, vez_bot):
+        v=vencedor(t)
+        if v is not None: return -v
+        notas=[]
+        for y in range(3):
+            for x in range(3):
+                if t[y][x]==0:
+                    t[y][x]=-1 if vez_bot else 1
+                    notas.append(minimax(t, not vez_bot))
+                    t[y][x]=0
+        return max(notas) if vez_bot else min(notas)
+    melhor=None; melhor_nota=-999
+    for y in range(3):
+        for x in range(3):
+            if tabuleiro[y][x]==0:
+                tabuleiro[y][x]=-1
+                nota=minimax(tabuleiro, False)
+                tabuleiro[y][x]=0
+                if nota>melhor_nota:
+                    melhor_nota=nota; melhor=(x,y)
+    return melhor
+
 class BotaoVelha(discord.ui.Button):
     def __init__(self,x,y):
         super().__init__(label="ㅤㅤ⬜ㅤㅤ", style=discord.ButtonStyle.secondary, row=y); self.x=x; self.y=y
@@ -1096,9 +1132,9 @@ class BotaoVelha(discord.ui.Button):
         view.tabuleiro[self.y][self.x]=1; self.label="ㅤㅤ❌ㅤㅤ"; self.disabled=True
         if view.verificar():
             view.fim(); await interaction.response.edit_message(content=view.texto(), view=view); return
-        vazias=[(x,y) for y in range(3) for x in range(3) if view.tabuleiro[y][x]==0]
-        if vazias:
-            bx,by=random.choice(vazias); view.tabuleiro[by][bx]=-1
+        jogada=melhor_jogada(view.tabuleiro)
+        if jogada:
+            bx,by=jogada; view.tabuleiro[by][bx]=-1
             for i in view.children:
                 if i.x==bx and i.y==by: i.label="ㅤㅤ⭕ㅤㅤ"; i.disabled=True
         if view.verificar(): view.fim()
@@ -1218,14 +1254,14 @@ class ViewParticipantes(discord.ui.View):
                 linhas.append(f"{i}. **{nome}**")
             else:
                 linhas.append(f"{i}. <@{uid}>")
-        embed=discord.Embed(description=f"Total de Participantes: **{total}**\n\n"+"\n".join(linhas), color=0x9B30FF)
+        embed=discord.Embed(description=f"Total de Participantes: **{total}**\n\n"+"\n".join(linhas), color=BRANCO)
         embed.set_author(name=f"Participantes do Sorteio {self.pagina_atual}/{total_paginas}", icon_url=interaction.client.user.display_avatar.url)
         return embed
     @discord.ui.button(label="<<", style=discord.ButtonStyle.secondary)
     async def anterior(self, interaction, button):
         if self.pagina_atual>1: self.pagina_atual-=1
         await interaction.response.edit_message(embed=self.embed(interaction), view=self)
-    @discord.ui.button(label="Ir Para", style=discord.ButtonStyle.primary)
+    @discord.ui.button(label="Ir Para", style=discord.ButtonStyle.secondary)
     async def ir_para(self, interaction, button):
         await interaction.response.send_modal(ModalIrPara(self))
     @discord.ui.button(label=">>", style=discord.ButtonStyle.secondary)
@@ -1233,7 +1269,7 @@ class ViewParticipantes(discord.ui.View):
         total_paginas=max(1, (len(self.participantes)+9)//10)
         if self.pagina_atual<total_paginas: self.pagina_atual+=1
         await interaction.response.edit_message(embed=self.embed(interaction), view=self)
-    @discord.ui.button(label="Mostrar Usuário", style=discord.ButtonStyle.success)
+    @discord.ui.button(label="Mostrar Usuário", style=discord.ButtonStyle.secondary)
     async def mostrar(self, interaction, button):
         self.mostrar_usuario=not self.mostrar_usuario
         button.label="Mostrar Menção" if self.mostrar_usuario else "Mostrar Usuário"
@@ -1279,19 +1315,19 @@ async def finalizar_sorteio(canal, msg_id):
         agora=int(datetime.now(TZ_BR).timestamp())
         candidatos=[p for p in s["participantes"] if p not in excluidos]
         if not candidatos:
-            embed=discord.Embed(title=f"🎁 Sorteio da {s['premio']}!", description=f"Vencedor: Ninguém participou\nOrganizado por: <@{s['autor']}>\n\n**Terminado em | <t:{agora}:F>**", color=0xFF0000)
+            embed=discord.Embed(title=f"🎁 Sorteio da {s['premio']}!", description=f"Vencedor: Ninguém participou\nOrganizado por: <@{s['autor']}>\n\n**Terminado em | <t:{agora}:F>**", color=PRETO)
             view_final=ViewSorteio()
             view_final.children[0].label=str(len(s["participantes"]))
             view_final.children[0].emoji="🎉"
-            view_final.children[0].style=discord.ButtonStyle.primary
+            view_final.children[0].style=discord.ButtonStyle.secondary
             await msg.edit(content="🎊 **SORTEIO FINALIZADO** 🎊", embed=embed, view=view_final); return
         vencedor_id=random.choice(candidatos)
         vencedor=canal.guild.get_member(vencedor_id)
-        embed=discord.Embed(title=f"🎁 Sorteio da {s['premio']}!", description=f"Vencedor: {vencedor.mention}\nOrganizado por: <@{s['autor']}>\n\n**Terminado em | <t:{agora}:F>**", color=0xFF0000)
+        embed=discord.Embed(title=f"🎁 Sorteio da {s['premio']}!", description=f"Vencedor: {vencedor.mention}\nOrganizado por: <@{s['autor']}>\n\n**Terminado em | <t:{agora}:F>**", color=PRETO)
         view_final=ViewSorteio()
         view_final.children[0].label=str(len(s["participantes"]))
         view_final.children[0].emoji="🎉"
-        view_final.children[0].style=discord.ButtonStyle.primary
+        view_final.children[0].style=discord.ButtonStyle.secondary
         await msg.edit(content="🎊 **SORTEIO FINALIZADO** 🎊", embed=embed, view=view_final)
         aviso=await canal.send(f"Você ganhou **{s['premio']}**, {vencedor.mention}!\nResgate seu prêmio no ticket mencionado <#{ID_SUPORTE}>.\nVocê tem 15 minutos para resgatar!\nReroll é automático!")
         evento=asyncio.Event()
@@ -1307,7 +1343,7 @@ async def criar_sorteio(premio, segundos, tempo_txt, autor_id, canal_reserva=Non
     canal_sorteio=bot2.get_channel(ID_SORTEIO) or canal_reserva
     if not canal_sorteio: return None
     fim=int((datetime.now(TZ_BR)+timedelta(seconds=segundos)).timestamp())
-    embed=discord.Embed(title=f"🎁 Sorteio da {premio}!", description=f"**Clique no 🎁 para participar!**\nOrganizado por: <@{autor_id}>\n\n**Termina em | <t:{fim}:F> (<t:{fim}:R>)**", color=0xFFFFFF)
+    embed=discord.Embed(title=f"🎁 Sorteio da {premio}!", description=f"**Clique no 🎁 para participar!**\nOrganizado por: <@{autor_id}>\n\n**Termina em | <t:{fim}:F> (<t:{fim}:R>)**", color=BRANCO)
     msg=await canal_sorteio.send(content=f"<@&{ID_CARGO_MEMBROS}>", embed=embed, view=ViewSorteio(), allowed_mentions=discord.AllowedMentions(roles=True))
     sorteios_ativos[str(msg.id)]={"premio":premio, "qtd_vencedores":1, "participantes":[], "segundos":segundos, "tempo_txt":tempo_txt, "canal_id":canal_sorteio.id, "autor":autor_id, "msg_id":msg.id}
     bot2.loop.create_task(finalizar_sorteio(canal_sorteio, msg.id))
@@ -1396,6 +1432,64 @@ async def cmd_painelsoftban(ctx):
     embed=discord.Embed(title="✦ SD MARKET • ÁREA ANTISPAM", description="✧ Este canal é monitorado pela nossa equipe de segurança.\n\n✦ Qualquer mensagem enviada aqui resultará em **banimento automático e imediato, sem aviso prévio.**\n\n✧ Canal destinado à identificação de contas de spam e possíveis golpistas.\n\n**✦ SD MARKET | Proteção da comunidade.**", color=0x000000)
     await ctx.send(embed=embed)
 
+# ---------- TERMOS ----------
+@bot2.command(name="paineltermos")
+async def cmd_paineltermos(ctx):
+    if ctx.author.id!=ID_DONO: return
+    try: await ctx.message.delete()
+    except: pass
+    await ctx.send("""# **TERMOS E RESPONSABILIDADES | SD MARKET**
+
+✦ Ao realizar uma compra em nossa loja, o cliente declara estar ciente e de acordo com os seguintes termos e condições:
+
+**01. Pagamento**
+
+A entrega do pedido será iniciada somente após a confirmação do pagamento pela nossa equipe.
+
+**02. Reembolso**
+
+O reembolso será realizado em até 48 horas, exclusivamente em casos de não entrega por responsabilidade da loja, respeitando os direitos previstos em lei.
+
+**03. Prazo de Entrega**
+
+O prazo máximo para entrega é de até 72 horas após a confirmação do pagamento.
+
+**04. Responsabilidades**
+
+A SD MARKET compromete-se a realizar a entrega dentro do prazo estabelecido e oferecer suporte durante o processo. O cliente deverá fornecer informações corretas e conferir todos os dados do pedido antes de efetuar o pagamento.
+
+**05. Cancelamento**
+
+O cancelamento poderá ser solicitado antes do início do processo de entrega. Após a entrega, não serão aceitos cancelamentos por arrependimento, ressalvados os direitos previstos em lei.
+
+**06. Dados do Cliente**
+
+É de inteira responsabilidade do comprador conferir seu nome de usuário (nick) do Roblox e todas as informações fornecidas antes de finalizar a compra.
+
+**07. Atendimento e Tickets**
+
+Tickets que permanecerem sem resposta por mais de 48 horas poderão ser encerrados pela equipe da loja.
+
+**08. Robux Pendente**
+
+Compras realizadas via Gamepass poderão apresentar um período de pendência de 3 a 7 dias, conforme os prazos e as regras estabelecidos pela Roblox.
+
+**09. Limites Diários e Mensais**
+
+Antes de realizar qualquer compra, o cliente deverá verificar atentamente seus limites diários e mensais de recebimento de Robux. Caso o limite seja atingido, o prazo de entrega poderá ser estendido até que o recebimento seja permitido. A loja não se responsabiliza por atrasos decorrentes desses limites.
+
+**10. Segurança e Condições Gerais**
+
+- Menores de idade deverão possuir autorização dos responsáveis legais.
+- Tentativas de fraude ou chargeback indevido poderão resultar em banimento.
+- A SD MARKET é uma loja independente, sem vínculo oficial com a Roblox Corporation.
+
+──── ✦ ────
+
+**SD MARKET**
+
+*Transparência, segurança e compromisso em cada negociação.*""")
+
 # ---------- CONTAGEM + SOFTBAN + LIMPEZA ----------
 @bot2.listen("on_message")
 async def tudo_on_message(message):
@@ -1453,7 +1547,7 @@ async def tudo_on_ready():
     global call2_ligada
     print(f"Bot 2 online: {bot2.user}")
     bot2.add_view(PainelSuporte()); bot2.add_view(FecharSuporte(True)); bot2.add_view(FecharSuporte(False)); bot2.add_view(ViewPainelSorteio()); bot2.add_view(ViewSorteio())
-    await bot2.change_presence(activity=discord.CustomActivity(name="✦ Sua confiança, nossa prioridade", state="✦ SD MARKET | Proteção da comunidade"))
+    await bot2.change_presence(activity=discord.CustomActivity(name="Confiança total!", emoji="🤝"))
     if not call2_ligada:
         call2_ligada=True
         bot2.loop.create_task(manter_na_call2())
