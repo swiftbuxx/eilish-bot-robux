@@ -1484,64 +1484,6 @@ async def cmd_painelsoftban(ctx):
     embed=discord.Embed(title="✦ SD MARKET • ÁREA ANTISPAM", description="✧ Este canal é monitorado pela nossa equipe de segurança.\n\n✦ Qualquer mensagem enviada aqui resultará em **banimento automático e imediato, sem aviso prévio.**\n\n✧ Canal destinado à identificação de contas de spam e possíveis golpistas.\n\n**✦ SD MARKET | Proteção da comunidade.**", color=0x000000)
     await ctx.send(embed=embed)
 
-# ---------- TERMOS ----------
-@bot2.command(name="paineltermos")
-async def cmd_paineltermos(ctx):
-    if ctx.author.id!=ID_DONO: return
-    try: await ctx.message.delete()
-    except: pass
-    await ctx.send("""# **TERMOS E RESPONSABILIDADES | SD MARKET**
-
-✦ Ao realizar uma compra em nossa loja, o cliente declara estar ciente e de acordo com os seguintes termos e condições:
-
-**01. Pagamento**
-
-A entrega do pedido será iniciada somente após a confirmação do pagamento pela nossa equipe.
-
-**02. Reembolso**
-
-O reembolso será realizado em até 48 horas, exclusivamente em casos de não entrega por responsabilidade da loja, respeitando os direitos previstos em lei.
-
-**03. Prazo de Entrega**
-
-O prazo máximo para entrega é de até 72 horas após a confirmação do pagamento.
-
-**04. Responsabilidades**
-
-A SD MARKET compromete-se a realizar a entrega dentro do prazo estabelecido e oferecer suporte durante o processo. O cliente deverá fornecer informações corretas e conferir todos os dados do pedido antes de efetuar o pagamento.
-
-**05. Cancelamento**
-
-O cancelamento poderá ser solicitado antes do início do processo de entrega. Após a entrega, não serão aceitos cancelamentos por arrependimento, ressalvados os direitos previstos em lei.
-
-**06. Dados do Cliente**
-
-É de inteira responsabilidade do comprador conferir seu nome de usuário (nick) do Roblox e todas as informações fornecidas antes de finalizar a compra.
-
-**07. Atendimento e Tickets**
-
-Tickets que permanecerem sem resposta por mais de 48 horas poderão ser encerrados pela equipe da loja.
-
-**08. Robux Pendente**
-
-Compras realizadas via Gamepass poderão apresentar um período de pendência de 3 a 7 dias, conforme os prazos e as regras estabelecidos pela Roblox.
-
-**09. Limites Diários e Mensais**
-
-Antes de realizar qualquer compra, o cliente deverá verificar atentamente seus limites diários e mensais de recebimento de Robux. Caso o limite seja atingido, o prazo de entrega poderá ser estendido até que o recebimento seja permitido. A loja não se responsabiliza por atrasos decorrentes desses limites.
-
-**10. Segurança e Condições Gerais**
-
-- Menores de idade deverão possuir autorização dos responsáveis legais.
-- Tentativas de fraude ou chargeback indevido poderão resultar em banimento.
-- A SD MARKET é uma loja independente, sem vínculo oficial com a Roblox Corporation.
-
-──── ✦ ────
-
-**SD MARKET**
-
-*Transparência, segurança e compromisso em cada negociação.*""")
-
 # ---------- CONTAGEM + SOFTBAN + LIMPEZA ----------
 @bot2.listen("on_message")
 async def tudo_on_message(message):
