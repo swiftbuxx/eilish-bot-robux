@@ -928,7 +928,7 @@ Antes de realizar qualquer compra, o cliente deverá verificar atentamente seus 
 *Transparência, segurança e compromisso em cada negociação.*""",
     color=discord.Color.black()
 )        
-        await canal_termos.send(embed=embed_termos)    
+    await canal_termos.send(embed=embed_termos)    
     canal_painel = bot.get_channel(ID_PAINEL_TICKET)
     if canal_painel:
         async for m in canal_painel.history(limit=20):
